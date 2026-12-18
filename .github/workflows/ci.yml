@@ -93,6 +93,45 @@ jobs:
             ./target/debug/depradar --fail-on critical scan "$lockfile"
           done
 
+  install-script:
+    name: install script (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check
+        run: bash -n scripts/install.sh
+      - name: Install from a local release fixture
+        run: |
+          set -euo pipefail
+          target="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          case "$(uname -m)" in
+            x86_64) arch=x86_64 ;;
+            arm64 | aarch64) arch=aarch64 ;;
+            *) echo "unsupported arch"; exit 1 ;;
+          esac
+          case "$target" in
+            linux) triple="${arch}-unknown-linux-gnu" ;;
+            darwin) triple="${arch}-apple-darwin" ;;
+          esac
+          mkdir -p fixture/pkg
+          printf '#!/bin/sh\necho depradar fixture\n' > fixture/pkg/depradar
+          chmod +x fixture/pkg/depradar
+          tar -C fixture/pkg -czf "fixture/depradar-${triple}.tar.gz" depradar
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd fixture && sha256sum "depradar-${triple}.tar.gz" > "depradar-${triple}.tar.gz.sha256")
+          else
+            (cd fixture && shasum -a 256 "depradar-${triple}.tar.gz" > "depradar-${triple}.tar.gz.sha256")
+          fi
+          DEPRADAR_BASE_URL="file://${PWD}/fixture" \
+          DEPRADAR_INSTALL_DIR="${PWD}/bin" \
+            bash scripts/install.sh
+          test -x "${PWD}/bin/depradar"
+          "${PWD}/bin/depradar"
+
   repo-sweep-smoke:
     name: encrypted repository sweep smoke test
     runs-on: ubuntu-latest

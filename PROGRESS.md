@@ -10,6 +10,19 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### CLI — One-line install script — #381
+
+- **What:** Added `scripts/install.sh`, which detects OS/architecture
+  (Linux x86_64, macOS arm64), downloads the matching release archive and its
+  `.sha256` file, verifies the checksum, and installs `depradar` to
+  `~/.local/bin` (overridable via `DEPRADAR_INSTALL_DIR` / `DEPRADAR_VERSION`).
+  Documented the one-liner in `README.md` and added an `install-script` CI job
+  that runs the script against a local release fixture on Linux and macOS.
+- **Verified:** CI job `install-script` runs `bash -n` and a fixture install on
+  both runners.
+- **By:** knytcomics-ui
+- **Closes:** #381
+
 ### CLI — Docker image for the CLI — #380
 
 - **What:** Added a multi-stage `Dockerfile` (Rust builder → `debian:bookworm-slim`
