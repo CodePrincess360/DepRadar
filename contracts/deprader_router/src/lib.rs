@@ -51,6 +51,8 @@ pub const MAX_ECOSYSTEM_LEN: u32 = 32;
 pub const MAX_DRIPS_SHARE_BPS: u32 = 2_000;
 /// Basis points denominator (100%).
 pub const BPS_DENOMINATOR: u32 = 10_000;
+/// Seconds after a rejection during which the claimant may appeal it.
+pub const APPEAL_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// Contract-wide limits exposed to front ends via [`DepRaderRouter::get_config`].
 #[contracttype]
@@ -77,6 +79,7 @@ pub enum ClaimStatus {
     Rejected,
     Accepted,
     Withdrawn,
+    Appealed,
 }
 
 #[contracttype]
@@ -118,6 +121,8 @@ pub struct Claim {
     pub proof_ref: String,
     pub submitted_at: u64,
     pub status: ClaimStatus,
+    /// Ledger timestamp the claim was rejected at, if it was rejected.
+    pub rejected_at: Option<u64>,
 }
 
 #[contracttype]
@@ -169,6 +174,8 @@ pub enum Error {
     InvalidDripsShare = 25,
     PoolNotConfigured = 26,
     InsufficientPoolBalance = 27,
+    ClaimNotRejected = 28,
+    AppealWindowClosed = 29,
 }
 
 #[contract]
@@ -865,6 +872,7 @@ impl DepRaderRouter {
             proof_ref,
             submitted_at: now,
             status: ClaimStatus::Pending,
+            rejected_at: None,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         set_persistent(&env, &by_key, &claim_id);
@@ -983,6 +991,7 @@ impl DepRaderRouter {
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
 
         claim.status = ClaimStatus::Rejected;
+        claim.rejected_at = Some(env.ledger().timestamp());
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         bounty.pending_claims -= 1;
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
