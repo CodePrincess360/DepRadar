@@ -149,6 +149,8 @@ enum DataKey {
     PoolAddress,
     /// Pool balance per token, tracked so bounties can be opened from it.
     PoolBalance(Address),
+    /// Admin-configured review window, in seconds after a bounty's deadline.
+    ReviewWindowSecs,
 }
 
 #[contracterror]
@@ -289,10 +291,30 @@ impl DepRaderRouter {
             .unwrap_or(false)
     }
 
+    /// Admin-only: sets the review window (seconds after a bounty's deadline
+    /// during which pending claims can still be reviewed). Defaults to
+    /// [`REVIEW_WINDOW_SECS`].
+    pub fn set_review_window(env: Env, secs: u64) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::ReviewWindowSecs, &secs);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("rev_win"),), (secs, admin));
+        Ok(())
+    }
+
+    /// Returns the configured review window, defaulting to
+    /// [`REVIEW_WINDOW_SECS`].
+    pub fn get_review_window(env: Env) -> u64 {
+        review_window_secs(&env)
+    }
+
     /// Returns the contract's limits so front ends don't hard-code them.
-    pub fn get_config(_env: Env) -> Config {
+    pub fn get_config(env: Env) -> Config {
         Config {
-            review_window_secs: REVIEW_WINDOW_SECS,
+            review_window_secs: review_window_secs(&env),
             max_claims_per_bounty: MAX_CLAIMS_PER_BOUNTY,
             max_ref_len: MAX_REF_LEN,
             max_bounty_duration_secs: MAX_BOUNTY_DURATION_SECS,
@@ -782,7 +804,7 @@ impl DepRaderRouter {
             }
             let now = env.ledger().timestamp();
             let deadline_passed = now >= bounty.deadline;
-            let review_over = now >= bounty.deadline.saturating_add(REVIEW_WINDOW_SECS);
+            let review_over = now >= bounty.deadline.saturating_add(review_window_secs(&env));
             if !(review_over || (deadline_passed && bounty.pending_claims == 0)) {
                 return Err(Error::CancelTooEarly);
             }
@@ -1115,6 +1137,15 @@ fn stored_admin(env: &Env) -> Result<Address, Error> {
         .instance()
         .get(&DataKey::Admin)
         .ok_or(Error::NotInitialized)
+}
+
+/// Reads the admin-configured review window from instance storage, falling
+/// back to [`REVIEW_WINDOW_SECS`] when it has never been set.
+fn review_window_secs(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::ReviewWindowSecs)
+        .unwrap_or(REVIEW_WINDOW_SECS)
 }
 
 fn require_admin(env: &Env) -> Result<Address, Error> {
