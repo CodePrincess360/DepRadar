@@ -10,6 +10,12 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### Contract — Property tests for `release_split` rounding — #393
+
+- **What:** Added a `proptest` property test (`split_payouts_always_sum_to_bounty_amount`) in `contracts/deprader_router/src/test.rs` that runs 1,000 cases over random bounty amounts and random basis-point share lists summing to 10_000, asserting the payouts always sum to the bounty amount and the contract retains no funds. Added `proptest` as a dev-dependency of the router crate.
+- **By:** knytcomics-ui
+- **Closes:** #393
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.
