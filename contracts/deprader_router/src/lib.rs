@@ -777,6 +777,48 @@ impl DepRaderRouter {
         Ok(())
     }
 
+    /// Refunds an expired bounty to its funders, callable by anyone.
+    ///
+    /// Anyone may call this once the deadline plus the review window has
+    /// passed and no claims are still pending, so funds can never be locked
+    /// forever even if the creator disappears. Funders are refunded
+    /// proportionally, exactly like [`Self::cancel_bounty`].
+    pub fn expire_bounty(env: Env, bounty_id: u64) -> Result<(), Error> {
+        let key = DataKey::Bounty(bounty_id);
+        let mut bounty: Bounty = get_persistent(&env, &key).ok_or(Error::BountyNotFound)?;
+        if bounty.status != BountyStatus::Open {
+            return Err(Error::BountyNotOpen);
+        }
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        let now = env.ledger().timestamp();
+        if now < bounty.deadline.saturating_add(REVIEW_WINDOW_SECS) {
+            return Err(Error::CancelTooEarly);
+        }
+        if bounty.pending_claims != 0 {
+            return Err(Error::CancelTooEarly);
+        }
+
+        // State first, transfer last.
+        bounty.status = BountyStatus::Cancelled;
+        set_persistent(&env, &key, &bounty);
+
+        // Refund each funder proportionally
+        let token_client = token::Client::new(&env, &bounty.token);
+        for i in 0..bounty.funders.len() {
+            let (funder, amount) = bounty.funders.get(i).unwrap();
+            token_client.transfer(&env.current_contract_address(), &funder, &amount);
+        }
+
+        env.events().publish(
+            (symbol_short!("expired"), bounty_id),
+            (bounty.amount,),
+        );
+        Ok(())
+    }
+
     // --------------------------------------------------------------- claims
 
     /// Records a claim against an open bounty and returns its claim ID.
