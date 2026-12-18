@@ -10,6 +10,16 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### Contract — `version()` getter on the router contract — #385
+
+- **What:** Added `DepRaderRouter::version(env)` in
+  `contracts/deprader_router/src/lib.rs`, returning the crate version string
+  from `env!("CARGO_PKG_VERSION")` as a Soroban `String`.
+- **Tests:** `test_version_returns_crate_version` in
+  `contracts/deprader_router/src/test.rs` asserts the returned value.
+- **By:** knytcomics-ui
+- **Closes:** #385
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.

@@ -199,6 +199,11 @@ impl DepRaderRouter {
         Ok(())
     }
 
+    /// Returns the router contract crate version.
+    pub fn version(env: Env) -> String {
+        String::from_str(&env, env!("CARGO_PKG_VERSION"))
+    }
+
     /// Returns whether bounty operations are paused. New deployments start
     /// unpaused.
     pub fn is_paused(env: Env) -> bool {
