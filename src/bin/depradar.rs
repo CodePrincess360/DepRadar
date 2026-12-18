@@ -62,6 +62,11 @@ struct Cli {
     #[arg(long, value_enum, global = true)]
     fail_on: Option<FailOnArg>,
 
+    /// Hide findings below this severity level from output (`scan` only).
+    /// Accepted values: low, medium, high, critical.
+    #[arg(long, value_enum, global = true)]
+    min_severity: Option<SeverityArg>,
+
     /// Suppress progress indicators and non-essential output
     #[arg(long, short = 'q', global = true)]
     quiet: bool,
@@ -214,6 +219,26 @@ enum FailOnArg {
     Medium,
     High,
     Critical,
+}
+
+/// CLI mirror of [`Severity`] so clap can generate the `--help` values list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum SeverityArg {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl From<SeverityArg> for Severity {
+    fn from(arg: SeverityArg) -> Self {
+        match arg {
+            SeverityArg::Low => Severity::Low,
+            SeverityArg::Medium => Severity::Medium,
+            SeverityArg::High => Severity::High,
+            SeverityArg::Critical => Severity::Critical,
+        }
+    }
 }
 
 impl From<FailOnArg> for FailOn {
