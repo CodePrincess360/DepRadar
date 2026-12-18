@@ -151,6 +151,8 @@ enum DataKey {
     ApprovalsRequired,
     /// Distinct reviewers that have approved a given claim.
     Approvals(u64, u32),
+    /// Admin-configured platform fee: `(fee_bps, treasury)`.
+    PlatformFee,
 }
 
 #[contracterror]
@@ -183,6 +185,7 @@ pub enum Error {
     AppealWindowClosed = 29,
     InvalidApprovalsRequired = 30,
     AlreadyApproved = 31,
+    InvalidPlatformFee = 32,
 }
 
 #[contract]
