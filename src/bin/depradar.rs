@@ -135,6 +135,16 @@ enum Command {
         #[arg(long, value_name = "GIT_REF")]
         changed_since: Option<String>,
     },
+    /// Scan two lockfiles and print added, removed and unchanged findings
+    Diff {
+        /// The older lockfile
+        old: PathBuf,
+        /// The newer lockfile
+        new: PathBuf,
+        /// Skip the OSV vulnerability lookup (typosquat checks only)
+        #[arg(long)]
+        offline: bool,
+    },
     /// Show details for a single advisory (summary, severity, affected
     /// ranges, fixed version and references)
     Explain {
@@ -405,6 +415,9 @@ fn main() -> ExitCode {
                     ExitCode::from(2)
                 }
             }
+        }
+        Command::Diff { old, new, offline } => {
+            run_diff(&old, &new, offline, cli.format.unwrap_or(Format::Text))
         }
         Command::Explain { id } => run_explain(&id, cli.format.unwrap_or(Format::Text)),
         Command::Watch {
