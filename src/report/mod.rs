@@ -22,6 +22,7 @@ use crate::model::{Finding, FindingKind};
 
 pub mod badge;
 pub mod gitlab;
+pub mod html;
 pub mod markdown;
 pub mod sarif;
 pub mod text;
