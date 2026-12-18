@@ -146,6 +146,11 @@ enum DataKey {
     PoolAddress,
     /// Pool balance per token, tracked so bounties can be opened from it.
     PoolBalance(Address),
+    /// Number of distinct reviewer approvals required before a claim is
+    /// released. Defaults to 1 when unset.
+    ApprovalsRequired,
+    /// Distinct reviewers that have approved a given claim.
+    Approvals(u64, u32),
 }
 
 #[contracterror]
@@ -176,6 +181,8 @@ pub enum Error {
     InsufficientPoolBalance = 27,
     ClaimNotRejected = 28,
     AppealWindowClosed = 29,
+    InvalidApprovalsRequired = 30,
+    AlreadyApproved = 31,
 }
 
 #[contract]
@@ -285,6 +292,31 @@ impl DepRaderRouter {
             .persistent()
             .get(&DataKey::Reviewer(reviewer))
             .unwrap_or(false)
+    }
+
+    /// Admin-only: sets how many distinct reviewer approvals are required
+    /// before a claim can be released. Must be at least 1.
+    pub fn set_approvals_required(env: Env, required: u32) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        if required == 0 {
+            return Err(Error::InvalidApprovalsRequired);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::ApprovalsRequired, &required);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("appr_req"),), (required, admin));
+        Ok(())
+    }
+
+    /// Returns how many distinct reviewer approvals a release requires.
+    /// Defaults to 1.
+    pub fn get_approvals_required(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::ApprovalsRequired)
+            .unwrap_or(1)
     }
 
     /// Returns the contract's limits so front ends don't hard-code them.
@@ -1001,6 +1033,49 @@ impl DepRaderRouter {
         Ok(())
     }
 
+    /// Admin- or reviewer-only: records an approval for a pending claim. Once
+    /// the configured number of distinct approvals is reached the claim is
+    /// released; otherwise the claim stays pending. A reviewer may only
+    /// approve a given claim once.
+    pub fn approve_claim(
+        env: Env,
+        caller: Address,
+        bounty_id: u64,
+        claim_id: u32,
+    ) -> Result<(), Error> {
+        let caller = require_admin_or_reviewer(&env, caller)?;
+
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        load_open_pending(&env, bounty_id, claim_id)?;
+
+        let approvals_key = DataKey::Approvals(bounty_id, claim_id);
+        let mut approvals: soroban_sdk::Vec<Address> = get_persistent(&env, &approvals_key)
+            .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        for i in 0..approvals.len() {
+            if approvals.get(i).unwrap() == caller {
+                return Err(Error::AlreadyApproved);
+            }
+        }
+        approvals.push_back(caller.clone());
+        set_persistent(&env, &approvals_key, &approvals);
+
+        let required = Self::get_approvals_required(env.clone());
+        env.events().publish(
+            (symbol_short!("approved"), bounty_id),
+            (claim_id, caller.clone(), approvals.len()),
+        );
+
+        if approvals.len() >= required {
+            Self::release(env, caller, bounty_id, claim_id)?;
+        } else {
+            let _ = (bounty, claim);
+        }
+        Ok(())
+    }
+
     /// Admin- or reviewer-only: pays the locked funds to the chosen claim's
     /// claimant and closes the bounty. Works after the deadline too, so claims
     /// submitted in time can still be paid during the review window.
@@ -1012,6 +1087,16 @@ impl DepRaderRouter {
         }
 
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
+
+        let required = Self::get_approvals_required(env.clone());
+        if required > 1 {
+            let approvals: soroban_sdk::Vec<Address> =
+                get_persistent(&env, &DataKey::Approvals(bounty_id, claim_id))
+                    .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+            if approvals.len() < required {
+                return Err(Error::NotAuthorized);
+            }
+        }
 
         // State first, transfer last.
         claim.status = ClaimStatus::Accepted;
