@@ -41,7 +41,8 @@ Examples:
 Exit codes:
   0  No findings
   1  At least one finding (`scan` only; suppressed findings don't count)
-  2  Usage error, or the scan couldn't complete";
+  2  Usage error, or the scan couldn't complete
+  3  An OSV vulnerability lookup failed (osv.dev unreachable)";
 
 #[derive(Debug, Parser)]
 #[command(
