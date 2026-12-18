@@ -128,7 +128,7 @@ impl Setup<'_> {
         let claimant = Address::generate(&self.env);
         let id = self
             .client
-            .submit_claim(&bounty_id, &claimant, &self.s("org/repo#123-pr-456"));
+            .submit_claim(&bounty_id, &claimant, &self.s("org/repo#123-pr-456"), &None);
         (claimant, id)
     }
 
@@ -413,10 +413,29 @@ fn test_submit_claim_records_without_moving_funds() {
     assert_eq!(claim.proof_ref, t.s("org/repo#123-pr-456"));
     assert_eq!(claim.submitted_at, START);
     assert_eq!(claim.status, ClaimStatus::Pending);
+    assert_eq!(claim.evidence_hash, None);
     assert_eq!(t.client.get_claim_id(&bounty_id, &claimant), Some(claim_id));
 
     let bounty = t.client.get_bounty(&bounty_id).unwrap();
     assert_eq!((bounty.claim_count, bounty.pending_claims), (1, 1));
+}
+
+#[test]
+fn test_submit_claim_stores_evidence_hash() {
+    let t = setup();
+    let bounty_id = t.create();
+    let claimant = Address::generate(&t.env);
+    let hash = soroban_sdk::BytesN::from_array(&t.env, &[7; 32]);
+
+    let claim_id = t.client.submit_claim(
+        &bounty_id,
+        &claimant,
+        &t.s("org/repo#123-pr-456"),
+        &Some(hash.clone()),
+    );
+
+    let claim = t.client.get_claim(&bounty_id, &claim_id).unwrap();
+    assert_eq!(claim.evidence_hash, Some(hash));
 }
 
 #[test]
@@ -439,16 +458,17 @@ fn test_submit_claim_rejects_duplicates_and_bad_input() {
 
     assert_eq!(
         t.client
-            .try_submit_claim(&bounty_id, &claimant, &t.s("again")),
+            .try_submit_claim(&bounty_id, &claimant, &t.s("again"), &None),
         Err(Ok(Error::DuplicateClaim))
     );
     let someone = Address::generate(&t.env);
     assert_eq!(
-        t.client.try_submit_claim(&bounty_id, &someone, &t.s("")),
+        t.client
+            .try_submit_claim(&bounty_id, &someone, &t.s(""), &None),
         Err(Ok(Error::InvalidReference))
     );
     assert_eq!(
-        t.client.try_submit_claim(&999, &someone, &t.s("pr")),
+        t.client.try_submit_claim(&999, &someone, &t.s("pr"), &None),
         Err(Ok(Error::BountyNotFound))
     );
     assert!(t.client.get_claim(&999, &0).is_none());
@@ -461,7 +481,12 @@ fn test_creator_cannot_claim_own_bounty() {
 
     assert_eq!(
         t.client
-            .try_submit_claim(&bounty_id, &t.creator, &t.s("org/repo#123-pr-456")),
+            .try_submit_claim(
+                &bounty_id,
+                &t.creator,
+                &t.s("org/repo#123-pr-456"),
+                &None,
+            ),
         Err(Ok(Error::CreatorCannotClaim))
     );
 

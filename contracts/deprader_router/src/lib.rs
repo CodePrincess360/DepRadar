@@ -118,6 +118,8 @@ pub struct Claim {
     pub proof_ref: String,
     pub submitted_at: u64,
     pub status: ClaimStatus,
+    /// Optional SHA-256 digest of the evidence backing this claim.
+    pub evidence_hash: Option<soroban_sdk::BytesN<32>>,
 }
 
 #[contracttype]
@@ -792,6 +794,7 @@ impl DepRaderRouter {
         bounty_id: u64,
         claimant: Address,
         proof_ref: String,
+        evidence_hash: Option<soroban_sdk::BytesN<32>>,
     ) -> Result<u32, Error> {
         claimant.require_auth();
 
@@ -827,6 +830,7 @@ impl DepRaderRouter {
             proof_ref,
             submitted_at: now,
             status: ClaimStatus::Pending,
+            evidence_hash,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         set_persistent(&env, &by_key, &claim_id);
