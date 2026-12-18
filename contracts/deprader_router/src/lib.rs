@@ -40,6 +40,11 @@ pub const MAX_CLAIMS_PER_BOUNTY: u32 = 50;
 /// once a claimant reaches it, further `submit_claim` calls fail with
 /// [`Error::TooManyClaims`].
 pub const MAX_CLAIMS_PER_CLAIMANT: u32 = 200;
+/// Upper bound on the number of bounties indexed per creator. The per-creator
+/// index is a single persistent vector, so this cap keeps it bounded in size;
+/// once a creator reaches it, further `create_bounty` calls fail with
+/// [`Error::TooManyBounties`].
+pub const MAX_BOUNTIES_PER_CREATOR: u32 = 200;
 /// Upper bound (in bytes) for `issue_ref` / `proof_ref`.
 pub const MAX_REF_LEN: u32 = 256;
 /// Upper bound (in bytes) for the optional `package` metadata field.
@@ -132,6 +137,9 @@ enum DataKey {
     /// Per-claimant index of `(bounty_id, claim_id)` pairs, in submission
     /// order, capped at [`MAX_CLAIMS_PER_CLAIMANT`].
     ClaimsOf(Address),
+    /// Per-creator index of bounty IDs, in creation order, capped at
+    /// [`MAX_BOUNTIES_PER_CREATOR`].
+    BountiesOf(Address),
     AllowedToken(Address),
     MinAmount(Address),
     Paused,
@@ -169,6 +177,7 @@ pub enum Error {
     InvalidDripsShare = 25,
     PoolNotConfigured = 26,
     InsufficientPoolBalance = 27,
+    TooManyBounties = 28,
 }
 
 #[contract]
@@ -484,6 +493,16 @@ impl DepRaderRouter {
         };
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
 
+        // Index the bounty under its creator for profile lookups.
+        let bounties_key = DataKey::BountiesOf(admin.clone());
+        let mut bounties: soroban_sdk::Vec<u64> =
+            get_persistent(&env, &bounties_key).unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        if bounties.len() >= MAX_BOUNTIES_PER_CREATOR {
+            return Err(Error::TooManyBounties);
+        }
+        bounties.push_back(bounty_id);
+        set_persistent(&env, &bounties_key, &bounties);
+
         env.events().publish(
             (symbol_short!("pool_bty"), bounty_id),
             (admin, token, amount, deadline),
@@ -579,6 +598,16 @@ impl DepRaderRouter {
             drips_destination,
         };
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
+
+        // Index the bounty under its creator for profile lookups.
+        let bounties_key = DataKey::BountiesOf(creator.clone());
+        let mut bounties: soroban_sdk::Vec<u64> =
+            get_persistent(&env, &bounties_key).unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        if bounties.len() >= MAX_BOUNTIES_PER_CREATOR {
+            return Err(Error::TooManyBounties);
+        }
+        bounties.push_back(bounty_id);
+        set_persistent(&env, &bounties_key, &bounties);
 
         token::Client::new(&env, &token).transfer(
             &creator,
