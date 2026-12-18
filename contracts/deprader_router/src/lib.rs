@@ -32,9 +32,15 @@ const PERSISTENT_TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
 pub const REVIEW_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 /// Longest a bounty may stay open for claims.
 pub const MAX_BOUNTY_DURATION_SECS: u64 = 365 * 24 * 60 * 60;
-/// Upper bound on claims per bounty, so one bounty can't be spammed into
-/// unbounded storage.
+/// Default upper bound on claims per bounty, so one bounty can't be spammed
+/// into unbounded storage. The admin may override it via
+/// [`DepRaderRouter::set_max_claims_per_bounty`] within
+/// [`MIN_CLAIMS_PER_BOUNTY`]..=[`MAX_CLAIMS_PER_BOUNTY_LIMIT`].
 pub const MAX_CLAIMS_PER_BOUNTY: u32 = 50;
+/// Lower bound accepted by [`DepRaderRouter::set_max_claims_per_bounty`].
+pub const MIN_CLAIMS_PER_BOUNTY: u32 = 1;
+/// Upper bound accepted by [`DepRaderRouter::set_max_claims_per_bounty`].
+pub const MAX_CLAIMS_PER_BOUNTY_LIMIT: u32 = 200;
 /// Upper bound on the number of claims indexed per claimant. The per-claimant
 /// index is a single persistent vector, so this cap keeps it bounded in size;
 /// once a claimant reaches it, further `submit_claim` calls fail with
@@ -151,6 +157,8 @@ enum DataKey {
     PoolBalance(Address),
     /// Admin-configured review window, in seconds after a bounty's deadline.
     ReviewWindowSecs,
+    /// Admin-configured cap on claims per bounty.
+    MaxClaimsPerBounty,
 }
 
 #[contracterror]
@@ -180,6 +188,7 @@ pub enum Error {
     PoolNotConfigured = 26,
     InsufficientPoolBalance = 27,
     TooManyBounties = 28,
+    InvalidMaxClaims = 29,
 }
 
 #[contract]
@@ -316,11 +325,34 @@ impl DepRaderRouter {
         review_window_secs(&env)
     }
 
+    /// Admin-only: sets the maximum number of claims allowed per bounty.
+    /// Must be within [`MIN_CLAIMS_PER_BOUNTY`]..=[`MAX_CLAIMS_PER_BOUNTY_LIMIT`].
+    /// Defaults to [`MAX_CLAIMS_PER_BOUNTY`].
+    pub fn set_max_claims_per_bounty(env: Env, max_claims: u32) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        if !(MIN_CLAIMS_PER_BOUNTY..=MAX_CLAIMS_PER_BOUNTY_LIMIT).contains(&max_claims) {
+            return Err(Error::InvalidMaxClaims);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxClaimsPerBounty, &max_claims);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("max_clm"),), (max_claims, admin));
+        Ok(())
+    }
+
+    /// Returns the configured maximum number of claims per bounty, defaulting
+    /// to [`MAX_CLAIMS_PER_BOUNTY`].
+    pub fn get_max_claims_per_bounty(env: Env) -> u32 {
+        max_claims_per_bounty(&env)
+    }
+
     /// Returns the contract's limits so front ends don't hard-code them.
     pub fn get_config(env: Env) -> Config {
         Config {
             review_window_secs: review_window_secs(&env),
-            max_claims_per_bounty: MAX_CLAIMS_PER_BOUNTY,
+            max_claims_per_bounty: max_claims_per_bounty(&env),
             max_ref_len: MAX_REF_LEN,
             max_bounty_duration_secs: MAX_BOUNTY_DURATION_SECS,
         }
@@ -837,7 +869,7 @@ impl DepRaderRouter {
 
     /// Records a claim against an open bounty and returns its claim ID.
     /// Moves no funds. Any number of researchers may claim the same bounty
-    /// (up to [`MAX_CLAIMS_PER_BOUNTY`], one claim per address), so a junk
+    /// (up to the configured claims-per-bounty cap, one claim per address), so a junk
     /// claim submitted first can't block a real one.
     pub fn submit_claim(
         env: Env,
@@ -869,7 +901,7 @@ impl DepRaderRouter {
         if env.storage().persistent().has(&by_key) {
             return Err(Error::DuplicateClaim);
         }
-        if bounty.claim_count >= MAX_CLAIMS_PER_BOUNTY {
+        if bounty.claim_count >= max_claims_per_bounty(&env) {
             return Err(Error::TooManyClaims);
         }
 
@@ -1151,6 +1183,15 @@ fn review_window_secs(env: &Env) -> u64 {
         .instance()
         .get(&DataKey::ReviewWindowSecs)
         .unwrap_or(REVIEW_WINDOW_SECS)
+}
+
+/// Reads the admin-configured claims-per-bounty cap from instance storage,
+/// falling back to [`MAX_CLAIMS_PER_BOUNTY`] when it has never been set.
+fn max_claims_per_bounty(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MaxClaimsPerBounty)
+        .unwrap_or(MAX_CLAIMS_PER_BOUNTY)
 }
 
 fn require_admin(env: &Env) -> Result<Address, Error> {
