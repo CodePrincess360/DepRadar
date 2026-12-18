@@ -41,7 +41,8 @@ jobs:
         run: |
           mkdir -p release
           cp target/${{ matrix.target }}/release/depradar release/
-          tar -C release -czf depradar-${{ matrix.target }}.tar.gz depradar
+          target/${{ matrix.target }}/release/depradar man > release/depradar.1
+          tar -C release -czf depradar-${{ matrix.target }}.tar.gz depradar depradar.1
           shasum -a 256 depradar-${{ matrix.target }}.tar.gz > depradar-${{ matrix.target }}.tar.gz.sha256
       - name: Package and checksum (Windows)
         if: runner.os == 'Windows'
@@ -49,7 +50,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item target/${{ matrix.target }}/release/depradar.exe release/
-          Compress-Archive -Path release/depradar.exe -DestinationPath depradar-${{ matrix.target }}.zip
+          & target/${{ matrix.target }}/release/depradar.exe man | Out-File -Encoding ascii release/depradar.1
+          Compress-Archive -Path release/depradar.exe,release/depradar.1 -DestinationPath depradar-${{ matrix.target }}.zip
           $hash = (Get-FileHash -Algorithm SHA256 depradar-${{ matrix.target }}.zip).Hash.ToLower()
           "$hash  depradar-${{ matrix.target }}.zip" | Set-Content depradar-${{ matrix.target }}.zip.sha256
       - uses: actions/upload-artifact@v4

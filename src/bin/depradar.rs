@@ -157,6 +157,8 @@ enum Command {
         #[arg(value_enum)]
         shell: Shell,
     },
+    /// Generate the `depradar.1` man page to stdout
+    Man,
     /// Inspect or clear the OSV response cache
     Cache {
         #[command(subcommand)]
@@ -421,6 +423,17 @@ fn main() -> ExitCode {
                 &mut io::stdout(),
             );
             ExitCode::SUCCESS
+        }
+        Command::Man => {
+            let cmd = Cli::command();
+            let man = clap_mangen::Man::new(cmd);
+            match man.render(&mut io::stdout()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::from(2)
+                }
+            }
         }
         Command::Cache { action } => run_cache(action, cli.format.unwrap_or(Format::Text)),
     }
