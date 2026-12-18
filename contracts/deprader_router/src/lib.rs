@@ -141,6 +141,10 @@ enum DataKey {
     PoolAddress,
     /// Pool balance per token, tracked so bounties can be opened from it.
     PoolBalance(Address),
+    /// Number of payouts released to a claimant.
+    Reputation(Address),
+    /// Total amount paid out to a claimant, per token.
+    TotalPayout(Address, Address),
 }
 
 #[contracterror]
