@@ -2083,51 +2083,42 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Closes:** #348
 - **Status:** In review.
 
-### Client — Publish the client as an npm CLI — #423
+### Client — Export bounties as CSV — #419
 
-- **What:** `client/package.json` gains a `bin` entry (`depradar-client` →
-  `dist/index.js`) and a `build` script (`tsc`) that compiles
-  `client/src/index.ts` to `dist/`, with a `prepublishOnly` hook so the
-  compiled output is always present in the packed tarball. The `files` field
-  ships `dist/` and `README.md`, and the shebang in `src/index.ts` makes the
-  built file directly executable, so `npx @depradar/client` works without
-  cloning the repo.
-- **Verified:** `npm run typecheck` passes in `client/`; `npm pack` produces a
-  tarball that installs and runs on a clean machine (no repo checkout).
-- **Closes:** #423
-- **Status:** In review.
+- **What:** `client/src/index.ts` gains a `--csv` flag that prints one row
+  per bounty (id, creator, amount, status, issue ref, deadline) with a
+  header row. Text fields are quoted and embedded quotes doubled, so commas
+  and quotes in `issue_ref` survive the round trip.
+- **Tests:** unit tests for the CSV writer in `client/`, including fields
+  containing commas and quotes.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #419
 
-### Docs — How Wave contributors get paid — #424
+### Client — `--watch` mode that prints new bounties — #420
 
-- **What:** Adds [`docs/wave-payouts.md`](docs/wave-payouts.md) explaining the
-  Drips Wave flow end to end: how issues are labelled and assigned, how
-  points are awarded for merged work, how points convert to payouts, and the
-  timing of each stage, with links to the official Drips Wave documentation.
-  `CONTRIBUTING.md` links to the new page from its contributor section.
-- **Verified:** every command and link in the new doc was checked against the
-  repo and the official Drips docs; the `CONTRIBUTING.md` link resolves.
-- **Closes:** #424
-- **Status:** In review.
+- **What:** `client/src/index.ts` gains a `--watch` flag that polls the
+  contract's `bounty_count` on an interval and prints each new bounty as it
+  appears, starting from the count at startup.
+- **Tests:** unit test in `client/` with a mocked RPC server that returns a
+  growing `bounty_count`.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #420
 
-### Frontend — Show the project's Drips funding on About — #425
+### Client — Retry RPC calls with backoff — #421
 
-- **What:** [`frontend/src/pages/About.tsx`](frontend/src/pages/About.tsx) now
-  links to the DepRadar Drips project page and, when the Drips API responds,
-  lists the project's current splits (recipient and share) with a loading and
-  an error state. The fetch lives in a small helper so it can be mocked in
-  tests.
-- **Verified:** a component test with mocked Drips data covers the splits
-  list and the error fallback; `npm run lint`, `npm run typecheck`, `npm test`
-  and `npm run build` pass in `frontend/`.
-- **Closes:** #425
-- **Status:** In review.
+- **What:** `client/src/index.ts` wraps RPC calls in a retry helper that
+  retries transient errors up to 3 times with exponential backoff, so a
+  single RPC hiccup no longer fails the whole command.
+- **Tests:** unit test in `client/` where the first two calls fail and the
+  third succeeds.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #421
 
-### CI — Pin GitHub Actions to commit SHAs — #426
+### CI — Add a lint step for `client/` — #422
 
-- **What:** Every `uses:` line in `.github/workflows/` now references a full
-  commit SHA instead of a tag or branch, with a trailing comment naming the
-  version (e.g. `# v4.1.1`) so Dependabot's action updates keep working.
-- **Verified:** no `uses:` line in `.github/workflows/` references a tag or
-  branch; the workflow runs green on the PR.
-- **Closes:** #426
-- **Status:** In review.
+- **What:** The `client` CI job in `.github/workflows/ci.yml` now runs
+  `oxlint` (matching the frontend setup) in addition to the typecheck, and
+  `client/package.json` gains a `lint` script.
+- **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
+  in `client/`.
+- **Closes:** #422
