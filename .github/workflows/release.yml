@@ -41,7 +41,8 @@ jobs:
         run: |
           mkdir -p release
           cp target/${{ matrix.target }}/release/depradar release/
-          tar -C release -czf depradar-${{ matrix.target }}.tar.gz depradar
+          target/${{ matrix.target }}/release/depradar man > release/depradar.1
+          tar -C release -czf depradar-${{ matrix.target }}.tar.gz depradar depradar.1
           shasum -a 256 depradar-${{ matrix.target }}.tar.gz > depradar-${{ matrix.target }}.tar.gz.sha256
       - name: Package and checksum (Windows)
         if: runner.os == 'Windows'
@@ -49,7 +50,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item target/${{ matrix.target }}/release/depradar.exe release/
-          Compress-Archive -Path release/depradar.exe -DestinationPath depradar-${{ matrix.target }}.zip
+          & target/${{ matrix.target }}/release/depradar.exe man | Out-File -Encoding ascii release/depradar.1
+          Compress-Archive -Path release/depradar.exe,release/depradar.1 -DestinationPath depradar-${{ matrix.target }}.zip
           $hash = (Get-FileHash -Algorithm SHA256 depradar-${{ matrix.target }}.zip).Hash.ToLower()
           "$hash  depradar-${{ matrix.target }}.zip" | Set-Content depradar-${{ matrix.target }}.zip.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -111,9 +113,43 @@ jobs:
           path: CHANGELOG_SECTION.md
           if-no-files-found: error
 
+  docker:
+    name: Publish CLI Docker image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/depradar
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   publish:
     name: Publish GitHub Release
-    needs: [build, sbom, changelog]
+    needs: [build, sbom, changelog, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

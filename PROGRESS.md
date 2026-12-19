@@ -10,6 +10,32 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### CLI — One-line install script — #381
+
+- **What:** Added `scripts/install.sh`, which detects OS/architecture
+  (Linux x86_64, macOS arm64), downloads the matching release archive and its
+  `.sha256` file, verifies the checksum, and installs `depradar` to
+  `~/.local/bin` (overridable via `DEPRADAR_INSTALL_DIR` / `DEPRADAR_VERSION`).
+  Documented the one-liner in `README.md` and added an `install-script` CI job
+  that runs the script against a local release fixture on Linux and macOS.
+- **Verified:** CI job `install-script` runs `bash -n` and a fixture install on
+  both runners.
+- **By:** knytcomics-ui
+- **Closes:** #381
+
+### CLI — Docker image for the CLI — #380
+
+- **What:** Added a multi-stage `Dockerfile` (Rust builder → `debian:bookworm-slim`
+  runtime with `ca-certificates`) that ships only the `depradar` binary, with
+  `ENTRYPOINT ["depradar"]` and `WORKDIR /src` so
+  `docker run --rm -v "$PWD:/src" ghcr.io/depradarorg/depradar scan /src` works.
+  The release workflow now has a `docker` job that builds and pushes the image
+  to GHCR (`ghcr.io/<owner>/depradar`) on `v*` tags with semver and `latest`
+  tags, and the GitHub Release job depends on it.
+- **Verified:** Workflow YAML reviewed; image build runs in the release workflow.
+- **By:** knytcomics-ui
+- **Closes:** #380
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.

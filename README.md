@@ -88,7 +88,18 @@ as suppressed and never fail the run.
 
 ### Install a prebuilt CLI
 
-Download the archive for Linux x86_64, macOS Apple Silicon (aarch64), or
+One-line install (Linux x86_64 and macOS Apple Silicon). The script detects
+your OS/architecture, downloads the matching release archive, verifies its
+SHA-256 checksum, and installs `depradar` to `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DepRadarOrg/DepRadar/main/scripts/install.sh | bash
+```
+
+Set `DEPRADAR_VERSION=v0.1.0` to pin a release tag, or
+`DEPRADAR_INSTALL_DIR=/usr/local/bin` to change the install location.
+
+Or download the archive by hand for Linux x86_64, macOS Apple Silicon (aarch64), or
 Windows x86_64 from the [latest GitHub release](https://github.com/DepRadarOrg/DepRadar/releases/latest).
 Each archive has a matching `.sha256` file. Verify it before extracting:
 
