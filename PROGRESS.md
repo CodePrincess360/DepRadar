@@ -2082,3 +2082,43 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** cyfer-codes
 - **Closes:** #348
 - **Status:** In review.
+
+### Client — Export bounties as CSV — #419
+
+- **What:** `client/src/index.ts` gains a `--csv` flag that prints one row
+  per bounty (id, creator, amount, status, issue ref, deadline) with a
+  header row. Text fields are quoted and embedded quotes doubled, so commas
+  and quotes in `issue_ref` survive the round trip.
+- **Tests:** unit tests for the CSV writer in `client/`, including fields
+  containing commas and quotes.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #419
+
+### Client — `--watch` mode that prints new bounties — #420
+
+- **What:** `client/src/index.ts` gains a `--watch` flag that polls the
+  contract's `bounty_count` on an interval and prints each new bounty as it
+  appears, starting from the count at startup.
+- **Tests:** unit test in `client/` with a mocked RPC server that returns a
+  growing `bounty_count`.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #420
+
+### Client — Retry RPC calls with backoff — #421
+
+- **What:** `client/src/index.ts` wraps RPC calls in a retry helper that
+  retries transient errors up to 3 times with exponential backoff, so a
+  single RPC hiccup no longer fails the whole command.
+- **Tests:** unit test in `client/` where the first two calls fail and the
+  third succeeds.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #421
+
+### CI — Add a lint step for `client/` — #422
+
+- **What:** The `client` CI job in `.github/workflows/ci.yml` now runs
+  `oxlint` (matching the frontend setup) in addition to the typecheck, and
+  `client/package.json` gains a `lint` script.
+- **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
+  in `client/`.
+- **Closes:** #422
