@@ -15,6 +15,7 @@ import { useAsync } from "../lib/useAsync";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 
 const SEARCH_DEBOUNCE_MS = 150;
+const SKELETON_COUNT = 6;
 
 const FILTERS: { key: string; label: string; status?: BountyStatus }[] = [
   { key: "all", label: "filters.all" },
@@ -140,8 +141,8 @@ export function BountyList() {
         </div>
 
         {state.status === "loading" && (
-          <div className="grid">
-            {[0, 1, 2].map((i) => (
+          <div className="grid" aria-busy="true" data-testid="bounty-list-skeleton">
+            {Array.from({ length: SKELETON_COUNT }, (_, i) => (
               <BountyCardSkeleton key={i} />
             ))}
           </div>

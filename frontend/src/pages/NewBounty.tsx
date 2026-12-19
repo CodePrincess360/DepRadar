@@ -71,7 +71,7 @@ export function NewBounty() {
   }
 
   return (
-    <div className="detail">
+    <div className="detail new-bounty">
       <h1>{t("newBounty.title")}</h1>
       <p className="muted">{t("newBounty.lede")}</p>
 
@@ -145,6 +145,14 @@ export function NewBounty() {
         <div className="form-actions">
           <button type="submit" className="btn" disabled={submitting || !wallet.networkMatches}>
             {submitting ? t("newBounty.submitting") : t("newBounty.submit")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={submitting}
+            onClick={() => navigate(-1)}
+          >
+            {t("common.cancel")}
           </button>
           {failure && (
             <span className="field-error" role="alert">

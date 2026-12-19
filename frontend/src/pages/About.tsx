@@ -23,9 +23,13 @@ export function About() {
         <h2 id="contract-heading">{t("about.contract")}</h2>
         <dl className="about-details">
           <dt>{t("about.contractId")}</dt>
-          <dd data-testid="contract-id">{CONTRACT_ID ?? t("about.unknown")}</dd>
+          <dd data-testid="contract-id" className="about-value">
+            {CONTRACT_ID ?? t("about.unknown")}
+          </dd>
           <dt>{t("about.network")}</dt>
-          <dd data-testid="network">{NETWORK ?? t("about.unknown")}</dd>
+          <dd data-testid="network" className="about-value">
+            {NETWORK ?? t("about.unknown")}
+          </dd>
         </dl>
       </section>
 
@@ -40,9 +44,11 @@ export function About() {
         {admin.status === "success" && (
           <dl className="about-details">
             <dt>{t("about.currentAdmin")}</dt>
-            <dd data-testid="current-admin">{admin.data ?? t("about.notSet")}</dd>
+            <dd data-testid="current-admin" className="about-value">
+              {admin.data ?? t("about.notSet")}
+            </dd>
             <dt>{t("about.pendingAdmin")}</dt>
-            <dd data-testid="pending-admin">
+            <dd data-testid="pending-admin" className="about-value">
               {pendingAdmin.status === "loading"
                 ? t("about.loading")
                 : pendingAdmin.status === "error"
