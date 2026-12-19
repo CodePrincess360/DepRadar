@@ -10,6 +10,55 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### CI — OpenSSF Scorecard workflow — #427
+
+- **What:** Adds [`.github/workflows/scorecard.yml`](.github/workflows/scorecard.yml),
+  the official OpenSSF Scorecard workflow. It runs on pushes to `main`, on a
+  weekly schedule and on `branch_protection_rule` events, with the
+  `security-events: write` and `id-token: write` permissions it needs, and
+  uploads the SARIF results to the Security tab with
+  `github/codeql-action/upload-sarif`. The README gains the Scorecard badge.
+- **Verified:** the workflow runs green on the PR and the results appear in
+  the Security tab.
+- **By:** <github-username>
+- **Closes:** #427
+- **Status:** In review.
+
+### CI — Lint workflows with actionlint and zizmor — #428
+
+- **What:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) gains a
+  `workflow-lint` job that runs `actionlint` and `zizmor` over
+  `.github/workflows/`, so workflow mistakes and injection risks are caught
+  before merge. Any findings reported by the tools are fixed in the same PR.
+- **Verified:** the `workflow-lint` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #428
+- **Status:** In review.
+
+### CI — Run tests on macOS and Windows — #429
+
+- **What:** The `test` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  now uses an OS matrix of `ubuntu-latest`, `macos-latest` and
+  `windows-latest`, so the test suite runs on the same platforms the release
+  binaries are built for. Any platform-specific failures found by the new
+  legs are fixed in the same PR.
+- **Verified:** the test job passes on all three operating systems on the PR.
+- **By:** <github-username>
+- **Closes:** #429
+- **Status:** In review.
+
+### CI — Minimum supported Rust version check — #430
+
+- **What:** [`Cargo.toml`](Cargo.toml) now declares `rust-version`, and
+  [`.github/workflows/ci.yml`](.github/workflows/ci.yml) gains an `msrv` job
+  that installs that exact toolchain and builds the workspace, so a PR can no
+  longer use language or library features newer than the toolchain users
+  have.
+- **Verified:** the `msrv` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #430
+- **Status:** In review.
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.
