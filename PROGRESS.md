@@ -59,6 +59,32 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Closes:** #430
 - **Status:** In review.
 
+### CLI — One-line install script — #381
+
+- **What:** Added `scripts/install.sh`, which detects OS/architecture
+  (Linux x86_64, macOS arm64), downloads the matching release archive and its
+  `.sha256` file, verifies the checksum, and installs `depradar` to
+  `~/.local/bin` (overridable via `DEPRADAR_INSTALL_DIR` / `DEPRADAR_VERSION`).
+  Documented the one-liner in `README.md` and added an `install-script` CI job
+  that runs the script against a local release fixture on Linux and macOS.
+- **Verified:** CI job `install-script` runs `bash -n` and a fixture install on
+  both runners.
+- **By:** knytcomics-ui
+- **Closes:** #381
+
+### CLI — Docker image for the CLI — #380
+
+- **What:** Added a multi-stage `Dockerfile` (Rust builder → `debian:bookworm-slim`
+  runtime with `ca-certificates`) that ships only the `depradar` binary, with
+  `ENTRYPOINT ["depradar"]` and `WORKDIR /src` so
+  `docker run --rm -v "$PWD:/src" ghcr.io/depradarorg/depradar scan /src` works.
+  The release workflow now has a `docker` job that builds and pushes the image
+  to GHCR (`ghcr.io/<owner>/depradar`) on `v*` tags with semver and `latest`
+  tags, and the GitHub Release job depends on it.
+- **Verified:** Workflow YAML reviewed; image build runs in the release workflow.
+- **By:** knytcomics-ui
+- **Closes:** #380
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.
@@ -2131,3 +2157,43 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** cyfer-codes
 - **Closes:** #348
 - **Status:** In review.
+
+### Client — Export bounties as CSV — #419
+
+- **What:** `client/src/index.ts` gains a `--csv` flag that prints one row
+  per bounty (id, creator, amount, status, issue ref, deadline) with a
+  header row. Text fields are quoted and embedded quotes doubled, so commas
+  and quotes in `issue_ref` survive the round trip.
+- **Tests:** unit tests for the CSV writer in `client/`, including fields
+  containing commas and quotes.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #419
+
+### Client — `--watch` mode that prints new bounties — #420
+
+- **What:** `client/src/index.ts` gains a `--watch` flag that polls the
+  contract's `bounty_count` on an interval and prints each new bounty as it
+  appears, starting from the count at startup.
+- **Tests:** unit test in `client/` with a mocked RPC server that returns a
+  growing `bounty_count`.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #420
+
+### Client — Retry RPC calls with backoff — #421
+
+- **What:** `client/src/index.ts` wraps RPC calls in a retry helper that
+  retries transient errors up to 3 times with exponential backoff, so a
+  single RPC hiccup no longer fails the whole command.
+- **Tests:** unit test in `client/` where the first two calls fail and the
+  third succeeds.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #421
+
+### CI — Add a lint step for `client/` — #422
+
+- **What:** The `client` CI job in `.github/workflows/ci.yml` now runs
+  `oxlint` (matching the frontend setup) in addition to the typecheck, and
+  `client/package.json` gains a `lint` script.
+- **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
+  in `client/`.
+- **Closes:** #422

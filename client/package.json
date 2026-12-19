@@ -1,12 +1,19 @@
 {
-  "name": "deprader-testnet-read-client",
+  "name": "@depradar/client",
   "version": "0.1.0",
-  "private": true,
   "description": "Minimal read-only client for deprader_router on Stellar testnet",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
+  "bin": {
+    "depradar-client": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
     "test": "vitest run"
   },
   "license": "MIT",
@@ -16,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "oxlint": "^0.15.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^2.1.9"

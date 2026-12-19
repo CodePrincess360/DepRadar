@@ -35,6 +35,7 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "5"
 clap_complete = "4"
+clap_mangen = "0.2"
 flate2 = "1"
 ignore = "0.4"
 indicatif = "0.17"

@@ -7,6 +7,9 @@ Thanks for helping improve DepRadar! This guide covers the basics for getting a 
 - Read the [ROADMAP.md](ROADMAP.md) to see where the project is headed.
 - For larger changes, open or comment on an issue first so we can align on scope.
 - Keep pull requests focused: one issue per PR where possible.
+- Curious how contributions turn into payouts? See
+  [`docs/drips-wave-payouts.md`](docs/drips-wave-payouts.md) for how Drips Wave
+  points and payouts work.
 
 ## Development setup
 
