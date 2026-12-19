@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BountyList } from "./BountyList";
 import type { Bounty } from "../lib/types";
 import { NATIVE_XLM_SAC } from "../config";
+import { listBountiesPage } from "../lib/contract";
 
 vi.mock("../components/Radar", () => ({ Radar: () => null }));
 
@@ -26,6 +27,8 @@ vi.mock("../lib/contract", () => ({
   listBountiesPage: vi.fn(async () => ({ bounties: fixtures, nextBeforeId: null })),
 }));
 
+const mockedListBountiesPage = vi.mocked(listBountiesPage);
+
 function renderList() {
   return render(
     <MemoryRouter>
@@ -33,6 +36,46 @@ function renderList() {
     </MemoryRouter>,
   );
 }
+
+beforeEach(() => {
+  mockedListBountiesPage.mockReset();
+  mockedListBountiesPage.mockResolvedValue({ bounties: fixtures, nextBeforeId: null });
+});
+
+describe("BountyList states", () => {
+  it("renders loading skeletons while the request is pending", () => {
+    mockedListBountiesPage.mockImplementation(() => new Promise(() => {}));
+
+    const { container } = renderList();
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+  });
+
+  it("renders the empty state CTA when there are no bounties", async () => {
+    mockedListBountiesPage.mockResolvedValue({ bounties: [], nextBeforeId: null });
+
+    renderList();
+
+    expect(await screen.findByText(/no bounties/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /create/i })).toBeInTheDocument();
+  });
+
+  it("renders ErrorState with a retry button when the request fails", async () => {
+    mockedListBountiesPage.mockRejectedValue(new Error("boom"));
+
+    renderList();
+
+    expect(await screen.findByText(/boom/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("renders BountyCards when bounties are returned", async () => {
+    renderList();
+
+    expect(await screen.findAllByText(/lodash/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/express/).length).toBeGreaterThan(0);
+  });
+});
 
 describe("BountyList search", () => {
   it("keeps only bounties whose issueRef matches the query", async () => {
