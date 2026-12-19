@@ -116,6 +116,56 @@ export function Skeleton({ className = "" }: { className?: string }) {
   return <span className={`skeleton ${className}`} aria-hidden />;
 }
 
+/** Placeholder for a block of text: `lines` skeleton lines. */
+export function SkeletonText({ lines = 3, className = "" }: { lines?: number; className?: string }) {
+  return (
+    <span className={`skeleton-text ${className}`} aria-hidden>
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton sk-line" aria-hidden />
+      ))}
+    </span>
+  );
+}
+
+/** Card-shaped placeholder matching the BountyCard layout. */
+export function SkeletonCard({ className = "" }: { className?: string }) {
+  return (
+    <div className={`card skeleton-card ${className}`} aria-hidden>
+      <div className="card-top">
+        <Skeleton className="sk-title" />
+        <Skeleton className="sk-badge" />
+      </div>
+      <Skeleton className="sk-line" />
+      <Skeleton className="sk-line sk-short" />
+      <div className="card-foot">
+        <Skeleton className="sk-reward" />
+        <Skeleton className="sk-meta" />
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder for the bounty detail page: hero plus detail grid. */
+export function SkeletonDetail({ className = "" }: { className?: string }) {
+  return (
+    <div className={`skeleton-detail ${className}`} aria-hidden>
+      <div className="detail-hero">
+        <Skeleton className="sk-title" />
+        <Skeleton className="sk-line sk-short" />
+        <Skeleton className="sk-badge" />
+      </div>
+      <div className="detail-grid">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="detail-cell">
+            <Skeleton className="sk-line sk-short" />
+            <Skeleton className="sk-line" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Loading({ label = "Scanning testnet…" }: { label?: string }) {
   return (
     <div className="state" role="status">

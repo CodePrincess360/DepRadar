@@ -95,3 +95,16 @@ export const explorer = {
  * rather than a wrong symbol.
  */
 export const NATIVE_XLM_SAC: string = ACTIVE_NETWORK.nativeSac ?? "";
+
+/**
+ * Drips funding configuration. The project page is always linked on the About
+ * page; the API base URL and project ID are optional and only used to fetch
+ * the project's current splits when configured.
+ */
+export const DRIPS_PROJECT_URL: string =
+  import.meta.env.VITE_DRIPS_PROJECT_URL ?? "https://www.drips.network/app/projects/github/DepRadarOrg/DepRadar";
+
+export const DRIPS_API_URL: string = import.meta.env.VITE_DRIPS_API_URL ?? "https://api.drips.network";
+
+/** Drips project ID used to query current splits. Empty when not configured. */
+export const DRIPS_PROJECT_ID: string = import.meta.env.VITE_DRIPS_PROJECT_ID ?? "";
