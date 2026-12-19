@@ -2082,3 +2082,52 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** cyfer-codes
 - **Closes:** #348
 - **Status:** In review.
+
+### Client — Publish the client as an npm CLI — #423
+
+- **What:** `client/package.json` gains a `bin` entry (`depradar-client` →
+  `dist/index.js`) and a `build` script (`tsc`) that compiles
+  `client/src/index.ts` to `dist/`, with a `prepublishOnly` hook so the
+  compiled output is always present in the packed tarball. The `files` field
+  ships `dist/` and `README.md`, and the shebang in `src/index.ts` makes the
+  built file directly executable, so `npx @depradar/client` works without
+  cloning the repo.
+- **Verified:** `npm run typecheck` passes in `client/`; `npm pack` produces a
+  tarball that installs and runs on a clean machine (no repo checkout).
+- **Closes:** #423
+- **Status:** In review.
+
+### Docs — How Wave contributors get paid — #424
+
+- **What:** Adds [`docs/wave-payouts.md`](docs/wave-payouts.md) explaining the
+  Drips Wave flow end to end: how issues are labelled and assigned, how
+  points are awarded for merged work, how points convert to payouts, and the
+  timing of each stage, with links to the official Drips Wave documentation.
+  `CONTRIBUTING.md` links to the new page from its contributor section.
+- **Verified:** every command and link in the new doc was checked against the
+  repo and the official Drips docs; the `CONTRIBUTING.md` link resolves.
+- **Closes:** #424
+- **Status:** In review.
+
+### Frontend — Show the project's Drips funding on About — #425
+
+- **What:** [`frontend/src/pages/About.tsx`](frontend/src/pages/About.tsx) now
+  links to the DepRadar Drips project page and, when the Drips API responds,
+  lists the project's current splits (recipient and share) with a loading and
+  an error state. The fetch lives in a small helper so it can be mocked in
+  tests.
+- **Verified:** a component test with mocked Drips data covers the splits
+  list and the error fallback; `npm run lint`, `npm run typecheck`, `npm test`
+  and `npm run build` pass in `frontend/`.
+- **Closes:** #425
+- **Status:** In review.
+
+### CI — Pin GitHub Actions to commit SHAs — #426
+
+- **What:** Every `uses:` line in `.github/workflows/` now references a full
+  commit SHA instead of a tag or branch, with a trailing comment naming the
+  version (e.g. `# v4.1.1`) so Dependabot's action updates keep working.
+- **Verified:** no `uses:` line in `.github/workflows/` references a tag or
+  branch; the workflow runs green on the PR.
+- **Closes:** #426
+- **Status:** In review.

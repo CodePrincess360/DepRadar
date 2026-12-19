@@ -115,6 +115,78 @@ alongside the review discussion and can be updated as the demo is re-run.
 - **Audit and mainnet plan.** Commission a review of the pool contract and
   define the path to a mainnet deployment.
 
+## How Wave contributors get paid
+
+This section explains how contributors who take part in a Drips Wave get
+paid, from picking up an issue to receiving funds. It is a summary of the
+official process; the Drips documentation is the source of truth.
+
+### The Wave flow
+
+1. **A project runs a Wave.** The project opens a time-boxed cycle (a "wave")
+   and publishes a set of issues that are in scope for it. Each issue is
+   labelled with a complexity/difficulty level.
+2. **Contributors claim issues.** A contributor comments on an issue to be
+   assigned, then opens a pull request that closes it (see
+   [CONTRIBUTING.md](https://github.com/DepRadarOrg/DepRadar/blob/main/CONTRIBUTING.md)).
+3. **Maintainers review and merge.** Work is only counted once the pull
+   request is reviewed and merged during the wave window.
+4. **Points are awarded.** When a merged pull request closes an in-scope
+   issue, the contributor is credited with points for that issue.
+5. **Points are converted to a payout.** At the end of the wave, the wave's
+   funding pool is distributed across contributors in proportion to the points
+   they earned.
+6. **Contributors claim their payout.** The payout is made available to the
+   contributor's Drips account, where it can be collected.
+
+### How points are awarded
+
+- Points are attached to **issues**, not to pull requests. The project sets
+  the point value of each issue when it scopes the wave, typically based on
+  the issue's complexity label.
+- A contributor earns the issue's points when their pull request is merged
+  and the issue is closed within the wave window.
+- Points are awarded per issue, so splitting one issue across several pull
+  requests does not multiply the points, and one pull request closing several
+  issues earns the sum of those issues' points.
+- Work merged outside the wave window, or on issues that were not scoped for
+  the wave, does not earn points for that wave.
+
+### How points convert to payouts
+
+- Each wave has a **funding pool** contributed by the project's sponsors.
+- At the end of the wave, the pool is divided among contributors in
+  proportion to the points they earned: a contributor's payout is their share
+  of the wave's total points multiplied by the pool size.
+- Because the pool is fixed, the value of a point depends on the total points
+  awarded in that wave. Points are not a fixed currency and do not carry over
+  between waves.
+- Payouts are delivered through Drips. Contributors need a Drips account
+  (a wallet address) to receive funds; see the Drips documentation for how to
+  set one up and collect a balance.
+
+### Payout timing
+
+- Points are tallied **after the wave closes**, once all in-scope pull
+  requests have been reviewed and merged.
+- Payouts are then made available to contributors' Drips accounts. Collection
+  is pull-based: funds sit in the contributor's Drips balance until the
+  contributor collects them, so a contributor can collect at any time after
+  the payout is allocated.
+- Expect a delay between the wave closing and funds becoming collectable
+  while maintainers finalise the points tally. The project announces the
+  payout date for each wave.
+
+### Official Drips documentation
+
+- Drips documentation: <https://docs.drips.network/>
+- Drips website: <https://www.drips.network/>
+
+> **Note:** The exact Wave mechanics, point values, and payout schedule are
+> set by the project running the wave and by Drips. Always confirm details
+> against the official Drips documentation linked above before relying on
+> them.
+
 ## Verifying the build and tests
 
 The acceptance criteria require the workspace to build and pass checks. From the
