@@ -2082,3 +2082,45 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** cyfer-codes
 - **Closes:** #348
 - **Status:** In review.
+
+### Frontend — Component tests for `BountyList` and `BountyDetail` — #415
+
+- **What:** Adds component tests for `frontend/src/pages/BountyList.tsx` and
+  `frontend/src/pages/BountyDetail.tsx` with `lib/contract.ts` mocked. Both
+  pages are covered for the loading, empty, error and data states.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #415
+- **Status:** In review.
+
+### Frontend — Content Security Policy for the built site — #416
+
+- **What:** Adds a strict CSP `<meta>` tag to `frontend/index.html` that
+  allows only `'self'` and the RPC endpoint, with `'wasm-unsafe-eval'` so the
+  typosquat wasm module still loads.
+- **Verified:** the built site loads with no CSP violations in the browser
+  console; `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #416
+- **Status:** In review.
+
+### CI — Lighthouse CI with performance and accessibility budgets — #417
+
+- **What:** The `frontend` job in `.github/workflows/ci.yml` now runs
+  Lighthouse CI against the built site with score budgets for performance and
+  accessibility, so a regression fails the job.
+- **Verified:** the job fails when a budget is missed; `npm run lint`,
+  `npm run typecheck`, `npm test` and `npm run build` pass in `frontend/`.
+- **Closes:** #417
+- **Status:** In review.
+
+### Frontend — Copy bounty link button — #418
+
+- **What:** `frontend/src/pages/BountyDetail.tsx` gains a "Copy link" button
+  that copies the bounty page URL to the clipboard.
+- **Tests:** a component test with a mocked `navigator.clipboard` asserts the
+  button copies the current bounty URL.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #418
+- **Status:** In review.

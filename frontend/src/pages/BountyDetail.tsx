@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { AdminReview, TxLink } from "../components/AdminReview";
@@ -85,6 +85,23 @@ function Detail({
   const packageName = bountyPackage(bounty);
   const now = useNow();
   const pastDeadline = bounty.deadline <= now;
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copyLink = async () => {
+    const url = `${window.location.origin}/bounty/${bounty.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <>
@@ -100,6 +117,14 @@ function Detail({
             {t("bounty.fundedBy", { address: "", date: "" })}
             <AddressLink address={bounty.creator} avatar copy /> {formatDate(bounty.createdAt)}
           </p>
+          <button
+            type="button"
+            className="btn btn-ghost copy-link"
+            onClick={copyLink}
+            aria-label={t("bounty.copyLink", { defaultValue: "Copy link" })}
+          >
+            {copied ? t("bounty.linkCopied", { defaultValue: "Copied!" }) : t("bounty.copyLink", { defaultValue: "Copy link" })}
+          </button>
         </div>
         <div className="detail-reward">
           <span className="reward-label">{t("bounty.reward")}</span>
