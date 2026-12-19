@@ -976,6 +976,11 @@ a.card:hover {
   background: linear-gradient(90deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.16), rgba(148, 163, 184, 0.08));
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
+  animation: skeleton-pulse 1.4s var(--ease) infinite;
+}
+.sk-line {
+  width: 100%;
+  height: 0.9rem;
 }
 .sk-sm {
   width: 4rem;
@@ -1012,6 +1017,62 @@ a.card:hover {
   height: 16rem;
 }
 
+/* Skeleton card + detail layouts (mirror real card/detail geometry to avoid layout jumps) */
+.skeleton-card {
+  pointer-events: none;
+}
+.skeleton-card .card-top {
+  gap: 0.5rem;
+}
+.skeleton-card .sk-pill {
+  margin-left: auto;
+}
+.skeleton-card .sk-title {
+  width: 85%;
+}
+.skeleton-card .sk-line {
+  width: 100%;
+}
+.skeleton-card .sk-line:last-of-type {
+  width: 60%;
+}
+.skeleton-card .card-foot {
+  gap: 0.75rem;
+}
+.skeleton-detail {
+  display: grid;
+  gap: 1.5rem;
+}
+.skeleton-detail-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.skeleton-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.skeleton-detail-grid .sk-block {
+  margin-bottom: 0;
+}
+.skeleton-detail-grid .sk-tall {
+  height: 16rem;
+}
+.skeleton-detail-grid .sk-block:not(.sk-tall) {
+  height: 5rem;
+  margin-bottom: 1rem;
+}
+.skeleton-detail-grid .sk-block:not(.sk-tall):last-child {
+  margin-bottom: 0;
+}
+=======
+
 /* ─── Motion ──────────────────────────────────────────────────────────── */
 @keyframes spin {
   to {
@@ -1040,6 +1101,15 @@ a.card:hover {
 @keyframes shimmer {
   to {
     background-position: -200% 0;
+  }
+}
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
@@ -1082,6 +1152,273 @@ a.card:hover {
   }
   .grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Mobile layout pass (375px target) ───────────────────────────────── */
+@media (max-width: 480px) {
+  /* Prevent flex/grid children from forcing horizontal overflow */
+  .app,
+  .content,
+  .topbar-inner,
+  .footer,
+  .hero,
+  .hero-stats,
+  .grid,
+  .card,
+  .detail-hero,
+  .detail-hero-main,
+  .detail-grid,
+  .facts,
+  .timeline,
+  .tl,
+  .tl-body,
+  .claim-box,
+  .scanner,
+  .scanner-signals,
+  .activity,
+  .form,
+  .field,
+  .skeleton-detail,
+  .skeleton-detail-hero,
+  .skeleton-detail-grid {
+    min-width: 0;
+  }
+
+  .content {
+    padding: 1.25rem 0.75rem 3rem;
+  }
+
+  .topbar-inner {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.65rem 0.75rem;
+  }
+
+  .topbar-meta {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .footer {
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1.25rem 0.75rem 1.75rem;
+  }
+
+  /* Stacked card layout */
+  .card {
+    padding: 1rem;
+    gap: 0.75rem;
+  }
+  .card-top {
+    flex-wrap: wrap;
+  }
+  .card-top .badge {
+    margin-left: 0;
+  }
+  .card-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .card-reward,
+  .detail-reward {
+    flex-wrap: wrap;
+  }
+  .reward-amount {
+    font-size: 1.6rem;
+  }
+  .detail-reward .reward-amount {
+    font-size: 2.2rem;
+  }
+
+  .hero {
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+  }
+  .hero-stats {
+    grid-template-columns: 1fr;
+  }
+  .radar-wrap {
+    max-width: 220px;
+  }
+  .lede {
+    font-size: 0.98rem;
+  }
+
+  .board-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .chips {
+    gap: 0.35rem;
+  }
+
+  .detail-hero {
+    padding: 1rem;
+    gap: 1rem;
+  }
+  .detail-hero-main {
+    flex: 1 1 auto;
+  }
+  .detail-grid {
+    gap: 1.25rem;
+  }
+  .facts {
+    padding: 1rem;
+  }
+  .tl {
+    grid-template-columns: 24px 1fr;
+    gap: 0.6rem;
+  }
+  .tl-dot {
+    width: 24px;
+    height: 24px;
+  }
+  .tl::before {
+    left: 11px;
+    top: 20px;
+  }
+  .claim-box {
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.7rem 0.8rem;
+  }
+
+  .skeleton-detail-hero {
+    padding: 1rem;
+  }
+  .skeleton-detail-grid {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  /* Long addresses, hashes and proofs must wrap instead of overflowing */
+  .address,
+  .address-copy,
+  .address-link,
+  .addr-title,
+  .addr-list,
+  .ref,
+  .proof,
+  .notice,
+  .error,
+  .activity-list,
+  .claim-review,
+  .scanner-signals li,
+  .crash code,
+  .mono,
+  code {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .addr-title {
+    font-size: 1.15rem;
+  }
+
+  /* Tables scroll horizontally inside their own wrapper */
+  .table-wrap,
+  .table-scroll,
+  .overflow-x {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Minimum 44px tap targets */
+  .btn,
+  button,
+  .chip,
+  .back,
+  .address-copy,
+  .address-link,
+  .address-explorer,
+  .theme-toggle button,
+  .search-clear,
+  .sort-select,
+  .net-select,
+  .copy,
+  .topbar a,
+  .footer a,
+  .nav a {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn,
+  button,
+  .chip,
+  .search-clear,
+  .sort-select,
+  .copy {
+    padding: 0.6rem 1rem;
+  }
+  .theme-toggle button {
+    padding: 0.5rem 0.75rem;
+  }
+  .back {
+    margin-bottom: 1rem;
+  }
+
+  .search-field {
+    width: 100%;
+  }
+  .search-input {
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  .sort-select,
+  .net-select {
+    max-width: 100%;
+  }
+
+  .field input {
+    min-height: 44px;
+    width: 100%;
+  }
+  .form-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .form-actions .btn,
+  .form-actions button {
+    width: 100%;
+  }
+
+  .claim-review-actions,
+  .confirm-release {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .claim-review-actions .btn,
+  .claim-review-actions button,
+  .confirm-release .btn,
+  .confirm-release button {
+    width: 100%;
+  }
+
+  .state {
+    padding: 2rem 1rem;
   }
 }
 

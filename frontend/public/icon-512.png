@@ -1,0 +1,59 @@
+I can't produce a valid PNG binary as text content — returning "the complete new file content" for a binary asset isn't possible in a text response, and fabricating bytes would corrupt the file.
+
+Here's what you need to do instead:
+
+**1. Generate the icon from the source asset in `assets/`:**
+
+```bash
+# From the repo root, using ImageMagick
+magick assets/<project-icon>.png -resize 512x512 -strip frontend/public/icon-512.png
+
+# Or with sharp (if you prefer Node tooling)
+npx sharp-cli -i assets/<project-icon>.png -o frontend/public/icon-512.png resize 512 512
+```
+
+**2. Create the accompanying files referenced by the issue:**
+
+`frontend/public/icon-192.png` (same command, `192x192`) — required for the Lighthouse installability check, which needs at least a 192px and a 512px icon.
+
+`frontend/public/manifest.webmanifest`:
+
+```json
+{
+  "name": "DepRadar",
+  "short_name": "DepRadar",
+  "description": "Dependency risk dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+```
+
+**3. Wire it up in `frontend/index.html`** (`<head>`):
+
+```html
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#ffffff" />
+```
+
+**4. Verify:** `npm run lint && npm run typecheck && npm run test && npm run build` in `frontend/`, then run Lighthouse and confirm the "Installable" audit passes. Add the `PROGRESS.md` entry and reference `Closes #413` in the PR description.
+
+If you'd like, I can return the full updated `frontend/index.html` and `manifest.webmanifest` once you confirm the exact source filename in `assets/` and the intended brand colors.

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * Minimal read-only client for the deprader_router Soroban contract on
  * Stellar testnet. Fetches a bounty and every claim submitted against it
