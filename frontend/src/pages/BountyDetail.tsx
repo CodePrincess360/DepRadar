@@ -5,7 +5,7 @@ import { AdminReview, TxLink } from "../components/AdminReview";
 import { CreatorCancel } from "../components/CreatorCancel";
 import { ScannerDetection } from "../components/ScannerDetection";
 import { SubmitClaim } from "../components/SubmitClaim";
-import { AddressLink, CopyButton, Empty, ErrorState, Identicon, Skeleton, StatusBadge } from "../components/ui";
+import { AddressLink, CopyButton, Empty, ErrorState, Identicon, SkeletonDetail, StatusBadge } from "../components/ui";
 import { NATIVE_XLM_SAC } from "../config";
 import { getBounty, listClaims } from "../lib/contract";
 import {
@@ -44,7 +44,7 @@ export function BountyDetail() {
         {t("app.backToBoard")}
       </Link>
 
-      {state.status === "loading" && <DetailSkeleton />}
+      {state.status === "loading" && <SkeletonDetail />}
       {state.status === "error" && <ErrorState error={state.error} onRetry={state.reload} />}
       {state.status === "success" && state.data === null && <Empty>{t("app.bountyMissing", { id: idParam })}</Empty>}
       {state.status === "success" && lastTx && (
@@ -225,25 +225,4 @@ function TimelineItem({ event }: { event: TimelineEvent }) {
   );
 }
 
-function DetailSkeleton() {
-  return (
-    <div aria-hidden>
-      <div className="detail-hero">
-        <div className="detail-hero-main">
-          <Skeleton className="sk-sm" />
-          <Skeleton className="sk-h1" />
-          <Skeleton className="sk-title" />
-        </div>
-        <Skeleton className="sk-reward" />
-      </div>
-      <div className="detail-grid">
-        <div>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="sk-block" />
-          ))}
-        </div>
-        <Skeleton className="sk-block sk-tall" />
-      </div>
-    </div>
-  );
-}
+

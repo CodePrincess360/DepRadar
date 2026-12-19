@@ -68,3 +68,17 @@ describe("BountyList search", () => {
     expect(screen.queryByText("No matches")).toBeNull();
   });
 });
+
+describe("BountyList loading state", () => {
+  it("renders skeletons instead of a spinner while loading", async () => {
+    const contract = await import("../lib/contract");
+    vi.mocked(contract.listBountiesPage).mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+
+    const { container } = renderList();
+
+    expect(container.querySelectorAll(".skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

@@ -39,8 +39,8 @@ export function Leaderboard() {
             <p>{t("leaderboard.empty")}</p>
           </Empty>
         ) : (
-          <div className="card" style={{ padding: "1.5rem", overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+          <div className="card leaderboard-card" style={{ padding: "1.5rem", overflowX: "auto", maxWidth: "100%" }}>
+            <table className="leaderboard-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
               <caption className="sr-only">{t("leaderboard.title")}</caption>
               <thead>
                 <tr
@@ -51,12 +51,12 @@ export function Leaderboard() {
                     textTransform: "uppercase",
                   }}
                 >
-                  <th scope="col" style={{ padding: "0.75rem 1rem", width: "4rem" }}>#</th>
-                  <th scope="col" style={{ padding: "0.75rem 1rem" }}>{t("leaderboard.researcher")}</th>
-                  <th scope="col" style={{ padding: "0.75rem 1rem", textAlign: "right" }}>
+                  <th scope="col" className="leaderboard-cell" style={{ padding: "0.75rem 1rem", width: "4rem" }}>#</th>
+                  <th scope="col" className="leaderboard-cell" style={{ padding: "0.75rem 1rem" }}>{t("leaderboard.researcher")}</th>
+                  <th scope="col" className="leaderboard-cell" style={{ padding: "0.75rem 1rem", textAlign: "right" }}>
                     {t("leaderboard.bountiesSolved")}
                   </th>
-                  <th scope="col" style={{ padding: "0.75rem 1rem", textAlign: "right" }}>
+                  <th scope="col" className="leaderboard-cell" style={{ padding: "0.75rem 1rem", textAlign: "right" }}>
                     {t("leaderboard.totalEarned")}
                   </th>
                 </tr>
@@ -73,6 +73,7 @@ export function Leaderboard() {
                     }}
                   >
                     <td
+                      className="leaderboard-cell"
                       style={{
                         padding: "1rem",
                         fontWeight: 600,
@@ -81,10 +82,11 @@ export function Leaderboard() {
                     >
                       {index === 0 ? "🥇 1" : index === 1 ? "🥈 2" : index === 2 ? "🥉 3" : `${index + 1}`}
                     </td>
-                    <td style={{ padding: "1rem" }}>
+                    <td className="leaderboard-cell leaderboard-researcher" style={{ padding: "1rem" }}>
                       <AddressLink address={rank.claimant} avatar />
                     </td>
                     <td
+                      className="leaderboard-cell"
                       style={{
                         padding: "1rem",
                         textAlign: "right",
@@ -93,7 +95,7 @@ export function Leaderboard() {
                     >
                       {rank.count}
                     </td>
-                    <td style={{ padding: "1rem", textAlign: "right", fontWeight: 600 }}>
+                    <td className="leaderboard-cell" style={{ padding: "1rem", textAlign: "right", fontWeight: 600 }}>
                       <span style={{ color: "var(--green, #22c55e)" }}>
                         {formatAmount(rank.totalPaid)}
                       </span>
@@ -113,13 +115,15 @@ export function Leaderboard() {
 
 function LeaderboardSkeleton() {
   return (
-    <div className="card" style={{ padding: "1.5rem" }} aria-hidden>
+    <div className="card" style={{ padding: "1.5rem", maxWidth: "100%", overflowX: "auto" }} aria-hidden>
       <div style={{ display: "grid", gap: "1rem" }}>
         {[0, 1, 2, 3, 4].map((i) => (
           <div
             key={i}
             style={{
               display: "flex",
+              flexWrap: "wrap",
+              gap: "0.5rem",
               justifyContent: "space-between",
               alignItems: "center",
               padding: "0.5rem 0",

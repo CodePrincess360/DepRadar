@@ -177,12 +177,12 @@ export default function Report() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto w-full max-w-4xl overflow-x-hidden px-4 py-8">
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Scan Report Viewer</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Drop or upload a <code className="rounded bg-gray-100 px-1">depradar --format json</code> file to view its
-          summary and findings. Everything is processed locally in your browser.
+        <p className="mt-1 break-words text-sm text-gray-600">
+          Drop or upload a <code className="break-all rounded bg-gray-100 px-1">depradar --format json</code> file to
+          view its summary and findings. Everything is processed locally in your browser.
         </p>
       </header>
 
@@ -200,12 +200,16 @@ export default function Report() {
         onDrop={onDrop}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 text-center transition-colors ${
+        className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors sm:p-8 ${
           isDragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50 hover:border-gray-400'
         }`}
       >
-        <p className="text-sm font-medium text-gray-700">Drop your JSON report here, or click to select a file</p>
-        <p className="mt-1 text-xs text-gray-500">{fileName ? `Selected: ${fileName}` : 'No file selected'}</p>
+        <p className="break-words text-sm font-medium text-gray-700">
+          Drop your JSON report here, or click to select a file
+        </p>
+        <p className="mt-1 max-w-full break-all text-xs text-gray-500">
+          {fileName ? `Selected: ${fileName}` : 'No file selected'}
+        </p>
         <input
           ref={inputRef}
           type="file"
@@ -224,29 +228,29 @@ export default function Report() {
 
       {report && (
         <section className="mt-8">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold text-gray-900">Summary</h2>
             <button
               type="button"
               onClick={reset}
-              className="rounded-md border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-100"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
             >
               Clear
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
-            <div className="rounded-md border border-gray-300 bg-white p-3 text-center">
+            <div className="min-w-0 rounded-md border border-gray-300 bg-white p-3 text-center">
               <div className="text-2xl font-bold text-gray-900">{getTotal(report.summary, report.findings)}</div>
-              <div className="text-xs uppercase tracking-wide text-gray-500">Total</div>
+              <div className="truncate text-xs uppercase tracking-wide text-gray-500">Total</div>
             </div>
             {SEVERITIES.map((severity) => (
               <div
                 key={severity}
-                className={`rounded-md border p-3 text-center ${SEVERITY_STYLES[severity]}`}
+                className={`min-w-0 rounded-md border p-3 text-center ${SEVERITY_STYLES[severity]}`}
               >
                 <div className="text-2xl font-bold">{getSummaryCount(report.summary, severity)}</div>
-                <div className="text-xs uppercase tracking-wide">{severity}</div>
+                <div className="truncate text-xs uppercase tracking-wide">{severity}</div>
               </div>
             ))}
           </div>
@@ -259,7 +263,7 @@ export default function Report() {
               }
               return (
                 <div key={severity}>
-                  <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-gray-900">
+                  <h3 className="mb-2 flex flex-wrap items-center gap-2 text-md font-semibold text-gray-900">
                     <span className={`rounded border px-2 py-0.5 text-xs uppercase ${SEVERITY_STYLES[severity]}`}>
                       {severity}
                     </span>
@@ -269,30 +273,30 @@ export default function Report() {
                     {findings.map((finding, index) => (
                       <li
                         key={finding.id ?? `${severity}-${index}`}
-                        className="rounded-md border border-gray-200 bg-white p-4"
+                        className="min-w-0 rounded-md border border-gray-200 bg-white p-4"
                       >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-medium text-gray-900">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2">
+                          <span className="break-words font-medium text-gray-900">
                             {finding.title ?? finding.name ?? finding.package ?? 'Untitled finding'}
                           </span>
                           {(finding.package || finding.version) && (
-                            <span className="text-sm text-gray-600">
+                            <span className="break-all text-sm text-gray-600">
                               {finding.package}
                               {finding.version ? `@${finding.version}` : ''}
                             </span>
                           )}
                         </div>
                         {finding.description && (
-                          <p className="mt-1 text-sm text-gray-700">{finding.description}</p>
+                          <p className="mt-1 break-words text-sm text-gray-700">{finding.description}</p>
                         )}
-                        <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500">
-                          {finding.cve && <span>CVE: {finding.cve}</span>}
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+                          {finding.cve && <span className="break-all">CVE: {finding.cve}</span>}
                           {finding.url && (
                             <a
                               href={finding.url}
                               target="_blank"
                               rel="noreferrer noopener"
-                              className="text-blue-600 hover:underline"
+                              className="inline-flex min-h-[44px] items-center text-blue-600 hover:underline"
                             >
                               Details
                             </a>

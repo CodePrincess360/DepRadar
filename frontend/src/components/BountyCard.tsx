@@ -20,7 +20,7 @@ export function BountyCard({ bounty }: { bounty: Bounty }) {
       </div>
 
       <h3 className="card-title">
-        {text}
+        <span className="card-title-text">{text}</span>
         {issueUrl && (
           <a
             href={issueUrl}

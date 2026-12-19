@@ -1,0 +1,57 @@
+I can't produce a valid PNG file as text content — binary files can't be represented in a text response, and fabricating base64/PNG bytes would create a corrupt image that fails the Lighthouse installable check.
+
+Here's what you need to do instead:
+
+**Option 1 — Copy and resize from `assets/` (recommended):**
+
+```bash
+# From the repo root, find the source icon
+ls assets/
+
+# Resize to 192x192 (requires ImageMagick or sharp-cli)
+magick assets/<source-icon>.png -resize 192x192 frontend/public/icon-192.png
+# or
+npx sharp-cli -i assets/<source-icon>.png -o frontend/public/icon-192.png resize 192 192
+```
+
+**Option 2 — If you have a source SVG:**
+
+```bash
+npx sharp-cli -i assets/<source-icon>.svg -o frontend/public/icon-192.png resize 192 192
+```
+
+**Also needed for the manifest (same step, other files):**
+
+```bash
+magick assets/<source-icon>.png -resize 512x512 frontend/public/icon-512.png
+magick assets/<source-icon>.png -resize 180x180 frontend/public/apple-touch-icon.png
+```
+
+**Then add `frontend/public/manifest.webmanifest`:**
+
+```json
+{
+  "name": "DepRadar",
+  "short_name": "DepRadar",
+  "description": "Dependency risk dashboard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
+```
+
+**And in `frontend/index.html` `<head>`:**
+
+```html
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0f172a" />
+```
+
+If you can tell me the exact filename(s) in `assets/` (or paste the source SVG), I can give you the precise commands. I won't emit placeholder PNG bytes, since a corrupt icon would silently break the acceptance criteria.

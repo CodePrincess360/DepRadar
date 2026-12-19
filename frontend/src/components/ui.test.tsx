@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { AddressLink, ErrorState, StatusBadge } from "./ui";
+import { AddressLink, ErrorState, SkeletonCard, SkeletonDetail, StatusBadge } from "./ui";
 
 describe("StatusBadge", () => {
   it("renders the status with a status-specific class", () => {
@@ -25,6 +25,26 @@ describe("ErrorState", () => {
     const alert = within(container).getByRole("alert");
     expect(alert).toHaveTextContent("Can't reach the Stellar network.");
     expect(alert).not.toHaveTextContent("Failed to fetch");
+  });
+});
+
+describe("SkeletonCard", () => {
+  it("renders skeleton placeholders hidden from assistive tech", () => {
+    const { container } = render(<SkeletonCard />);
+    const skeletons = container.querySelectorAll(".skeleton");
+    expect(skeletons.length).toBeGreaterThan(0);
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("SkeletonDetail", () => {
+  it("renders skeleton placeholders hidden from assistive tech", () => {
+    const { container } = render(<SkeletonDetail />);
+    const skeletons = container.querySelectorAll(".skeleton");
+    expect(skeletons.length).toBeGreaterThan(0);
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper).toHaveAttribute("aria-hidden", "true");
   });
 });
 
