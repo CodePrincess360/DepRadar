@@ -2082,3 +2082,50 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** cyfer-codes
 - **Closes:** #348
 - **Status:** In review.
+
+### Frontend — Loading skeletons instead of spinners — #411
+
+- **What:** Adds skeleton placeholder components (`Skeleton`, `BountyCardSkeleton`,
+  `BountyDetailSkeleton`) to `frontend/src/components/ui.tsx` and uses them on
+  the bounty list and bounty detail pages while data is loading, so the layout
+  no longer jumps when the data arrives.
+- **Tests:** Component tests in `frontend/src/components/ui.test.tsx` assert the
+  skeletons render while loading.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #411
+- **Status:** In review.
+
+### Frontend — Mobile layout pass — #412
+
+- **What:** Checks every page at 375px and fixes overflow and tap-target sizes.
+  `frontend/src/index.css` adds narrow-viewport rules so cards and tables no
+  longer overflow on phones, and interactive controls meet the minimum tap
+  target size. Before/after screenshots at 375px are attached to the PR.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #412
+- **Status:** In review.
+
+### Frontend — Favicon and web app manifest — #413
+
+- **What:** Adds icons from `assets/` under `frontend/public/` and a
+  `manifest.webmanifest` with name, icons, theme colour and display mode.
+  `frontend/index.html` links the favicon and manifest so the dashboard is
+  installable.
+- **Verified:** Lighthouse PWA "installable" check passes; `npm run lint`,
+  `npm run typecheck`, `npm test` and `npm run build` pass in `frontend/`.
+- **Closes:** #413
+- **Status:** In review.
+
+### Frontend — Styled 404 page — #414
+
+- **What:** Adds a styled not-found page with a link back to the bounty board
+  and wires it as the catch-all route in `frontend/src/App.tsx`, replacing the
+  bare unknown-route message.
+- **Tests:** Component test in `frontend/src/App.test.tsx` renders an unknown
+  route and asserts the not-found page and its link to the board.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #414
+- **Status:** In review.

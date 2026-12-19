@@ -79,7 +79,7 @@ function ClaimReviewRow({
 
   return (
     <div className="claim-review">
-      <div>
+      <div className="claim-review-meta">
         Claim #{claim.id} by <AddressLink address={claim.claimant} />
       </div>
       {confirming ? (
@@ -88,17 +88,19 @@ function ClaimReviewRow({
             Release <strong>{formatAmount(bounty.amount)} {tokenSymbol(bounty.token)}</strong> to{" "}
             <code title={claim.claimant}>{shortAddress(claim.claimant)}</code>? This sends funds and closes the bounty.
           </p>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy !== null}
-            onClick={() => run("release", () => releaseClaim(admin, bounty.id, claim.id))}
-          >
-            {busy === "release" ? "Releasing…" : "Confirm release"}
-          </button>{" "}
-          <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
+          <div className="claim-review-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={busy !== null}
+              onClick={() => run("release", () => releaseClaim(admin, bounty.id, claim.id))}
+            >
+              {busy === "release" ? "Releasing…" : "Confirm release"}
+            </button>
+            <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
         </div>
       ) : (
         <div className="claim-review-actions">
@@ -109,7 +111,7 @@ function ClaimReviewRow({
             onClick={() => run("reject", () => rejectClaim(admin, bounty.id, claim.id))}
           >
             {busy === "reject" ? "Rejecting…" : "Reject"}
-          </button>{" "}
+          </button>
           <button type="button" className="btn" disabled={busy !== null} onClick={() => setConfirming(true)}>
             Release
           </button>

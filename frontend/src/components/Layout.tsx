@@ -84,25 +84,29 @@ export function Layout() {
             </span>
             DepRadar
           </Link>
-          <nav className="topbar-meta">
-            {NAV_LINKS.map(({ key, to, href, labelKey, className = "btn btn-ghost" }) =>
-              to ? (
-                <Link key={key} to={to} className={className}>
-                  {t(labelKey)}
-                </Link>
-              ) : (
-                <a key={key} href={href} target="_blank" rel="noreferrer" className={className}>
-                  {t(labelKey)}
-                </a>
-              )
-            )}
-            <ThemeToggle />
-            <WalletButton />
-            <LanguageSelector />
-            <NetworkSwitcher />
-            <a href={explorer.contract(CONTRACT_ID)} target="_blank" rel="noreferrer" className="mono hide-sm">
-              {shortAddress(CONTRACT_ID)}
-            </a>
+          <nav className="topbar-meta" aria-label={t("nav.primary")}>
+            <div className="topbar-links">
+              {NAV_LINKS.map(({ key, to, href, labelKey, className = "btn btn-ghost" }) =>
+                to ? (
+                  <Link key={key} to={to} className={className}>
+                    {t(labelKey)}
+                  </Link>
+                ) : (
+                  <a key={key} href={href} target="_blank" rel="noreferrer" className={className}>
+                    {t(labelKey)}
+                  </a>
+                )
+              )}
+            </div>
+            <div className="topbar-controls">
+              <ThemeToggle />
+              <WalletButton />
+              <LanguageSelector />
+              <NetworkSwitcher />
+              <a href={explorer.contract(CONTRACT_ID)} target="_blank" rel="noreferrer" className="mono hide-sm">
+                {shortAddress(CONTRACT_ID)}
+              </a>
+            </div>
           </nav>
         </div>
       </header>
