@@ -162,6 +162,43 @@ jobs:
         run: npm run typecheck
       - run: npm run build
 
+  frontend:
+    name: frontend (lint, typecheck, test, build, lighthouse)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Install Lighthouse CI
+        run: npm install --no-save @lhci/cli
+      - name: Run Lighthouse CI with score budgets
+        run: |
+          npx lhci autorun \
+            --collect.staticDistDir=./dist \
+            --collect.numberOfRuns=1 \
+            --assert.assertions.categories:performance=error \
+            --assert.assertions.categories:accessibility=error \
+            --assert.assertions.categories:performance.minScore=0.8 \
+            --assert.assertions.categories:accessibility.minScore=0.9
+      - name: Upload Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: frontend/.lighthouseci/
+          if-no-files-found: warn
+
   nightly-ecosystem-sweep:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
