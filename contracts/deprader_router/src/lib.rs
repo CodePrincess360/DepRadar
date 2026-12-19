@@ -62,6 +62,8 @@ pub const MAX_ECOSYSTEM_LEN: u32 = 32;
 pub const MAX_DRIPS_SHARE_BPS: u32 = 2_000;
 /// Basis points denominator (100%).
 pub const BPS_DENOMINATOR: u32 = 10_000;
+/// Seconds after a rejection during which the claimant may appeal it.
+pub const APPEAL_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// Contract-wide limits exposed to front ends via [`DepRaderRouter::get_config`].
 #[contracttype]
@@ -88,6 +90,7 @@ pub enum ClaimStatus {
     Rejected,
     Accepted,
     Withdrawn,
+    Appealed,
 }
 
 #[contracttype]
@@ -129,6 +132,8 @@ pub struct Claim {
     pub proof_ref: String,
     pub submitted_at: u64,
     pub status: ClaimStatus,
+    /// Ledger timestamp the claim was rejected at, if it was rejected.
+    pub rejected_at: Option<u64>,
 }
 
 #[contracttype]
@@ -159,6 +164,13 @@ enum DataKey {
     ReviewWindowSecs,
     /// Admin-configured cap on claims per bounty.
     MaxClaimsPerBounty,
+    /// Number of distinct reviewer approvals required before a claim is
+    /// released. Defaults to 1 when unset.
+    ApprovalsRequired,
+    /// Distinct reviewers that have approved a given claim.
+    Approvals(u64, u32),
+    /// Admin-configured platform fee: `(fee_bps, treasury)`.
+    PlatformFee,
 }
 
 #[contracterror]
@@ -189,6 +201,11 @@ pub enum Error {
     InsufficientPoolBalance = 27,
     TooManyBounties = 28,
     InvalidMaxClaims = 29,
+    ClaimNotRejected = 30,
+    AppealWindowClosed = 31,
+    InvalidApprovalsRequired = 32,
+    AlreadyApproved = 33,
+    InvalidPlatformFee = 34,
 }
 
 #[contract]
@@ -346,6 +363,31 @@ impl DepRaderRouter {
     /// to [`MAX_CLAIMS_PER_BOUNTY`].
     pub fn get_max_claims_per_bounty(env: Env) -> u32 {
         max_claims_per_bounty(&env)
+    }
+
+    /// Admin-only: sets how many distinct reviewer approvals are required
+    /// before a claim can be released. Must be at least 1.
+    pub fn set_approvals_required(env: Env, required: u32) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        if required == 0 {
+            return Err(Error::InvalidApprovalsRequired);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::ApprovalsRequired, &required);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("appr_req"),), (required, admin));
+        Ok(())
+    }
+
+    /// Returns how many distinct reviewer approvals a release requires.
+    /// Defaults to 1.
+    pub fn get_approvals_required(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::ApprovalsRequired)
+            .unwrap_or(1)
     }
 
     /// Returns the contract's limits so front ends don't hard-code them.
@@ -865,6 +907,48 @@ impl DepRaderRouter {
         Ok(())
     }
 
+    /// Refunds an expired bounty to its funders, callable by anyone.
+    ///
+    /// Anyone may call this once the deadline plus the review window has
+    /// passed and no claims are still pending, so funds can never be locked
+    /// forever even if the creator disappears. Funders are refunded
+    /// proportionally, exactly like [`Self::cancel_bounty`].
+    pub fn expire_bounty(env: Env, bounty_id: u64) -> Result<(), Error> {
+        let key = DataKey::Bounty(bounty_id);
+        let mut bounty: Bounty = get_persistent(&env, &key).ok_or(Error::BountyNotFound)?;
+        if bounty.status != BountyStatus::Open {
+            return Err(Error::BountyNotOpen);
+        }
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        let now = env.ledger().timestamp();
+        if now < bounty.deadline.saturating_add(REVIEW_WINDOW_SECS) {
+            return Err(Error::CancelTooEarly);
+        }
+        if bounty.pending_claims != 0 {
+            return Err(Error::CancelTooEarly);
+        }
+
+        // State first, transfer last.
+        bounty.status = BountyStatus::Cancelled;
+        set_persistent(&env, &key, &bounty);
+
+        // Refund each funder proportionally
+        let token_client = token::Client::new(&env, &bounty.token);
+        for i in 0..bounty.funders.len() {
+            let (funder, amount) = bounty.funders.get(i).unwrap();
+            token_client.transfer(&env.current_contract_address(), &funder, &amount);
+        }
+
+        env.events().publish(
+            (symbol_short!("expired"), bounty_id),
+            (bounty.amount,),
+        );
+        Ok(())
+    }
+
     // --------------------------------------------------------------- claims
 
     /// Records a claim against an open bounty and returns its claim ID.
@@ -911,6 +995,7 @@ impl DepRaderRouter {
             proof_ref,
             submitted_at: now,
             status: ClaimStatus::Pending,
+            rejected_at: None,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         set_persistent(&env, &by_key, &claim_id);
@@ -1029,12 +1114,56 @@ impl DepRaderRouter {
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
 
         claim.status = ClaimStatus::Rejected;
+        claim.rejected_at = Some(env.ledger().timestamp());
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         bounty.pending_claims -= 1;
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
 
         env.events()
             .publish((symbol_short!("rejected"), bounty_id), (claim_id, caller));
+        Ok(())
+    }
+
+    /// Admin- or reviewer-only: records an approval for a pending claim. Once
+    /// the configured number of distinct approvals is reached the claim is
+    /// released; otherwise the claim stays pending. A reviewer may only
+    /// approve a given claim once.
+    pub fn approve_claim(
+        env: Env,
+        caller: Address,
+        bounty_id: u64,
+        claim_id: u32,
+    ) -> Result<(), Error> {
+        let caller = require_admin_or_reviewer(&env, caller)?;
+
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        load_open_pending(&env, bounty_id, claim_id)?;
+
+        let approvals_key = DataKey::Approvals(bounty_id, claim_id);
+        let mut approvals: soroban_sdk::Vec<Address> = get_persistent(&env, &approvals_key)
+            .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        for i in 0..approvals.len() {
+            if approvals.get(i).unwrap() == caller {
+                return Err(Error::AlreadyApproved);
+            }
+        }
+        approvals.push_back(caller.clone());
+        set_persistent(&env, &approvals_key, &approvals);
+
+        let required = Self::get_approvals_required(env.clone());
+        env.events().publish(
+            (symbol_short!("approved"), bounty_id),
+            (claim_id, caller.clone(), approvals.len()),
+        );
+
+        if approvals.len() >= required {
+            Self::release(env, caller, bounty_id, claim_id)?;
+        } else {
+            let _ = (bounty, claim);
+        }
         Ok(())
     }
 
@@ -1049,6 +1178,16 @@ impl DepRaderRouter {
         }
 
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
+
+        let required = Self::get_approvals_required(env.clone());
+        if required > 1 {
+            let approvals: soroban_sdk::Vec<Address> =
+                get_persistent(&env, &DataKey::Approvals(bounty_id, claim_id))
+                    .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+            if approvals.len() < required {
+                return Err(Error::NotAuthorized);
+            }
+        }
 
         // State first, transfer last.
         claim.status = ClaimStatus::Accepted;

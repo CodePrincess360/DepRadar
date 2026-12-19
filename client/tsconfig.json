@@ -8,6 +8,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "outDir": "dist",
+    "rootDir": "src",
+    "declaration": true,
     "types": ["vitest/globals"]
   },
   "include": ["src"]
