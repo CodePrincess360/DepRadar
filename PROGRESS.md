@@ -2249,3 +2249,51 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Docs — Guide: adding a popular-package dataset — #448
+
+- **What:** Adds [`docs/datasets.md`](docs/datasets.md), a guide to how the
+  popular-package datasets in [`data/popular-packages/`](data/popular-packages/)
+  are built and loaded: the `scripts/update-datasets.py` targets and their
+  sources, the JSON file format, the dataset validation test in
+  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs), and how
+  `score_package` picks the dataset for an ecosystem. The dataset README
+  links to it, and `CONTRIBUTING.md` links to the guide.
+- **Verified:** every command and link in the new guide was checked against
+  the repo.
+- **Closes:** #448
+- **Status:** In review.
+
+### Docs — Glossary — #450
+
+- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
+  definitions and code links for the terms used across the docs, including
+  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
+  the review window and `confidence`. The README and
+  [`docs/FAQ.md`](docs/FAQ.md) link to it.
+- **Verified:** every command and link in the new glossary was checked
+  against the repo.
+- **Closes:** #450
+- **Status:** In review.
+
+### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
+
+- **What:** Moves the per-issue notes from the top of `docs/` into
+  `docs/design/` under descriptive file names, adds an index at
+  [`docs/design/README.md`](docs/design/README.md), and updates every link
+  that pointed at the old paths.
+- **Verified:** no broken links remain; every link in the change was checked
+  against the repo.
+- **Closes:** #451
+- **Status:** In review.
+
+### Docs — mdBook site published to GitHub Pages — #452
+
+- **What:** Adds an mdBook configuration over `docs/` and a workflow in
+  `.github/workflows/` that builds the book and publishes it to GitHub
+  Pages, so the docs are browsable with navigation. The README links to the
+  published site.
+- **Verified:** the site builds and the workflow runs green on the PR; every
+  command and link in the change was checked against the repo.
+- **Closes:** #452
+- **Status:** In review.
