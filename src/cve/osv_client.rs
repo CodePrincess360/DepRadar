@@ -252,6 +252,8 @@ pub enum OsvClientError {
     BatchSizeMismatch { expected: usize, got: usize },
     /// The local offline database couldn't be read or queried.
     OfflineDb(super::offline_db::OfflineDbError),
+    /// The HTTP client could not be constructed (e.g. invalid TLS config).
+    ClientBuild(reqwest::Error),
 }
 
 impl std::fmt::Display for OsvClientError {
@@ -274,6 +276,7 @@ impl std::fmt::Display for OsvClientError {
                 "OSV batch response had {got} results for {expected} queries"
             ),
             OsvClientError::OfflineDb(err) => write!(f, "offline OSV database error: {err}"),
+            OsvClientError::ClientBuild(err) => write!(f, "failed to build HTTP client: {err}"),
         }
     }
 }
@@ -281,7 +284,9 @@ impl std::fmt::Display for OsvClientError {
 impl std::error::Error for OsvClientError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            OsvClientError::Request(err) | OsvClientError::Decode(err) => Some(err),
+            OsvClientError::Request(err)
+            | OsvClientError::Decode(err)
+            | OsvClientError::ClientBuild(err) => Some(err),
             OsvClientError::OfflineDb(err) => Some(err),
             OsvClientError::RateLimited { .. }
             | OsvClientError::NotFound
@@ -320,10 +325,13 @@ impl OsvClient {
     /// slash), e.g. a mock server in tests.
     pub fn with_base_url(base_url: &str) -> Self {
         Self {
+            // The static timeout config is valid, so building the client
+            // cannot fail; fall back to the default client if it ever does
+            // rather than panicking the whole scan.
             http: reqwest::blocking::Client::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .build()
-                .expect("static reqwest client config is valid"),
+                .unwrap_or_else(|_| reqwest::blocking::Client::new()),
             base_url: base_url.trim_end_matches('/').to_string(),
             backoff_base: BACKOFF_BASE,
             cache: None,
@@ -510,7 +518,7 @@ fn get_vulnerability_at(base_url: &str, id: &str) -> Result<OsvVulnerability, Os
     let response = reqwest::blocking::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .expect("static reqwest client config is valid")
+        .map_err(OsvClientError::ClientBuild)?
         .get(format!("{base_url}/v1/vulns/{id}"))
         .send()
         .map_err(OsvClientError::Request)?;
@@ -575,7 +583,7 @@ fn query_osv_batch_at<Q: BatchQuery>(
     let client = reqwest::blocking::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .expect("static reqwest client config is valid");
+        .map_err(OsvClientError::ClientBuild)?;
     let mut results = Vec::with_capacity(queries.len());
 
     for chunk in queries.chunks(OSV_BATCH_LIMIT) {

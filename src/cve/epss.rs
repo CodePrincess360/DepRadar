@@ -95,6 +95,8 @@ impl EpssClient {
     }
 
     fn now_secs() -> u64 {
+        // `unwrap_or(0)` is non-panicking: a clock before the Unix epoch
+        // simply yields a zero timestamp instead of aborting the scan.
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -103,6 +105,7 @@ impl EpssClient {
 
     fn read_cache(&self, cve: &str) -> Option<Option<EpssScore>> {
         let path = self.cache_path(cve);
+        // Missing or corrupt cache entries are treated as cache misses.
         let contents = std::fs::read_to_string(&path).ok()?;
         let entry: CacheEntry = serde_json::from_str(&contents).ok()?;
         let now = Self::now_secs();
@@ -115,6 +118,7 @@ impl EpssClient {
     fn write_cache(&self, cve: &str, score: Option<&EpssScore>) {
         let path = self.cache_path(cve);
         if let Some(parent) = path.parent() {
+            // Cache write failures are non-fatal; the score is still returned.
             if std::fs::create_dir_all(parent).is_err() {
                 return;
             }
@@ -124,6 +128,7 @@ impl EpssClient {
             score: score.cloned(),
         };
         if let Ok(serialized) = serde_json::to_string(&entry) {
+            // Best-effort cache write; failures are intentionally ignored.
             let _ = std::fs::write(&path, serialized);
         }
     }
@@ -180,15 +185,18 @@ impl EpssClient {
 
         let body = match http_get(&url) {
             Ok(body) => body,
+            // Network failures are non-fatal: return whatever was resolved.
             Err(_) => return map,
         };
 
         let response: EpssResponse = match serde_json::from_str(&body) {
             Ok(r) => r,
+            // Malformed API payloads are non-fatal: return an empty map.
             Err(_) => return map,
         };
 
         for entry in response.data {
+            // Unparseable scores are skipped rather than panicking.
             if let Ok(epss) = entry.epss.parse::<f64>() {
                 let percentile = entry
                     .percentile
@@ -223,13 +231,13 @@ impl EpssClient {
         }
 
         let scores = self.fetch_scores(&cves);
-        scores
-            .into_values()
-            .max_by(|a, b| {
-                a.epss
-                    .partial_cmp(&b.epss)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+        scores.into_values().max_by(|a, b| {
+            // `unwrap_or` is non-panicking: NaN scores fall back to `Equal`
+            // rather than aborting the scan.
+            a.epss
+                .partial_cmp(&b.epss)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     }
 }
 
@@ -270,6 +278,9 @@ fn http_get(url: &str) -> Result<String, String> {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, "/"),
     };
+    if authority.is_empty() {
+        return Err(format!("invalid url: {url}"));
+    }
     let host_port = if authority.contains(':') {
         authority.to_string()
     } else {
@@ -295,15 +306,18 @@ fn http_get(url: &str) -> Result<String, String> {
         .split_once("\r\n\r\n")
         .ok_or_else(|| "malformed response".to_string())?;
 
+    // `unwrap_or` is non-panicking: a header-less response yields an empty
+    // status line, which is rejected below.
     let status_line = headers.lines().next().unwrap_or("");
     if !status_line.contains(" 200 ") {
         return Err(format!("unexpected status: {status_line}"));
     }
 
     // Handle chunked transfer encoding if present.
-    let chunked = headers
-        .lines()
-        .any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:") && l.to_ascii_lowercase().contains("chunked"));
+    let chunked = headers.lines().any(|l| {
+        let lower = l.to_ascii_lowercase();
+        lower.starts_with("transfer-encoding:") && lower.contains("chunked")
+    });
     if chunked {
         Ok(decode_chunked(body))
     } else {
@@ -319,20 +333,25 @@ fn decode_chunked(body: &str) -> String {
             break;
         };
         let size_str = &rest[..idx];
+        // `unwrap_or` is non-panicking: a malformed chunk size terminates
+        // decoding instead of aborting the scan.
         let size = usize::from_str_radix(size_str.trim(), 16).unwrap_or(0);
         if size == 0 {
             break;
         }
         let start = idx + 2;
-        let end = start + size;
+        let Some(end) = start.checked_add(size) else {
+            out.push_str(&rest[start..]);
+            break;
+        };
         if end > rest.len() {
             out.push_str(&rest[start..]);
             break;
         }
         out.push_str(&rest[start..end]);
         rest = &rest[end..];
-        if rest.starts_with("\r\n") {
-            rest = &rest[2..];
+        if let Some(stripped) = rest.strip_prefix("\r\n") {
+            rest = stripped;
         }
     }
     out

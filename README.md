@@ -85,7 +85,9 @@ Useful options (run `depradar --help` for the full list):
 | `--offline` | Skip the OSV lookup (typosquat checks only) |
 
 Findings accepted in a `.depradarignore` next to the lockfile are reported
-as suppressed and never fail the run.
+as suppressed and never fail the run. See the
+[`.depradarignore` format reference](docs/ignore.md) for the syntax, expiry
+rules and examples.
 
 ### Install a prebuilt CLI
 
@@ -174,6 +176,9 @@ built-in defaults. Unknown keys are rejected with a parse error.
 | `format` | string | `text`, `json` | `text` |
 | `exclude` | array of strings | glob patterns | `[]` |
 | `ecosystems` | array of strings | `npm`, `pypi`, `cargo`, `go`, `maven`, `rubygems`, `packagist` | `[]` (all) |
+
+For the full reference — every key's type, default, and the CLI flag that
+overrides it — see [`docs/config.md`](docs/config.md).
 
 ### Exit codes
 
@@ -300,6 +305,8 @@ verified, with the full trail auditable by anyone.
 - **[Tutorial](docs/tutorial.md)** — report your first typosquat from scan to payout
 - **[FAQ](docs/FAQ.md)** — common questions about bounties, findings, and deployment
 - **[Contract events](docs/events.md)** — topic and data layout of each `deprader_router` event, for indexers and the dashboard
+- **[Config reference](docs/config.md)** — every `depradar.toml` key, its type, default, and the CLI flag that overrides it
+- **[Ignore file reference](docs/ignore.md)** — `.depradarignore` syntax, expiry rules and examples
 - **[API Documentation](https://depradarorg.github.io/DepRadar/api/)** — Rust API docs for the scanner toolkit
 
 ## Status & Roadmap

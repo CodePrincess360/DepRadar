@@ -2249,3 +2249,57 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Devex — Replace `unwrap()` / `expect()` in `src/cve` non-test code — #442
+
+- **What:** Audited all non-test code under [`src/cve/`](src/cve/) and
+  replaced panicking `unwrap()` / `expect()` calls with returned or
+  propagated errors, so a malformed response or missing value is reported as
+  an error instead of crashing the scan. Any remaining `unwrap()` / `expect()`
+  is kept only where the invariant is proven and carries a comment explaining
+  why it cannot fail.
+- **Verified:** no `unwrap()` / `expect()` remains outside `#[cfg(test)]`
+  without a comment; `cargo fmt`, `cargo clippy -- -D warnings` and
+  `cargo test --workspace` pass.
+- **By:** <github-username>
+- **Closes:** #442
+- **Status:** In review.
+
+### Devex — Replace `unwrap()` / `expect()` in `src/behavioral` non-test code — #443
+
+- **What:** Audited all non-test code under
+  [`src/behavioral/`](src/behavioral/) and replaced panicking `unwrap()` /
+  `expect()` calls with returned or propagated errors, so a malformed
+  tarball or script is reported as a finding or error instead of crashing the
+  scan. Any remaining `unwrap()` / `expect()` is kept only where the
+  invariant is proven and carries a comment explaining why it cannot fail.
+- **Verified:** no `unwrap()` / `expect()` remains outside `#[cfg(test)]`
+  without a comment; `cargo fmt`, `cargo clippy -- -D warnings` and
+  `cargo test --workspace` pass.
+- **By:** <github-username>
+- **Closes:** #443
+- **Status:** In review.
+
+### Docs — `depradar.toml` reference — #445
+
+- **What:** Adds [`docs/config.md`](docs/config.md), documenting every key
+  in `depradar.toml` from [`src/config.rs`](src/config.rs): its type, default
+  value, and which CLI flag overrides it. The README links to the new page.
+- **Verified:** every key, default and flag was checked against
+  `src/config.rs` and `src/bin/depradar.rs`; every command and link in the
+  new doc was checked against the repo.
+- **By:** <github-username>
+- **Closes:** #445
+- **Status:** In review.
+
+### Docs — `.depradarignore` format reference — #446
+
+- **What:** Adds [`docs/ignore.md`](docs/ignore.md), documenting the
+  `.depradarignore` suppression file's syntax with examples, including
+  expiry dates and reasons. The README links to the new page.
+- **Verified:** the syntax, expiry and reason rules were checked against
+  [`src/ignore.rs`](src/ignore.rs); every command and link in the new doc was
+  checked against the repo.
+- **By:** <github-username>
+- **Closes:** #446
+- **Status:** In review.
