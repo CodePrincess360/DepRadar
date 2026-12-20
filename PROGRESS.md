@@ -10,6 +10,45 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### Language switcher, i18n coverage, /check page, /scan page
+
+- **What:** Four frontend features landed together.
+  - **Issue #407 — Language switcher.** `Layout.tsx` now renders a `<select>`
+    in the topbar that lets users pick English, Français, Español or Deutsch.
+    The choice is written to `localStorage` under the key `locale` and read
+    back on mount, so it survives page reloads. The `<html lang>` attribute is
+    updated to match.
+  - **Issue #408 — i18n coverage.** Introduces `src/lib/i18n.tsx`, a
+    `React.createContext`-based i18n system with an `I18nProvider` and a
+    `useI18n()` hook that exposes `t(key, vars?)`. All user-facing strings in
+    `Layout`, `BountyList`, `ui.tsx` (`ErrorState`, `Loading`, `CopyButton`),
+    and the two new pages are moved into the locale file. `insights.ts` now
+    exports `statusKey(status)` for use with `t()`, keeping the legacy
+    `BOUNTY_LABEL`/`CLAIM_LABEL` maps for backward compatibility with existing
+    tests.
+  - **Issue #409 — "Check a package name" page.** A new `/check` route
+    (`src/pages/Check.tsx`) with a text input and result card. User input is
+    debounced (300 ms) before calling `lib/typosquat.ts`. Shows idle, loading,
+    clean, or suspicious states. Suspicious results surface the nearest match,
+    edit distance, homoglyph flag, and risk score.
+  - **Issue #410 — Scan a lockfile in the browser.** A new `/scan` route
+    (`src/pages/Scan.tsx`) with a drag-and-drop / click-to-upload drop zone.
+    Parses `package-lock.json` v1 (via `dependencies`) and v2/v3 (via
+    `packages`). Scores every dependency name through `lib/typosquat.ts` in
+    batches of 20. Shows a summary and a table of suspicious packages sorted
+    by score, with clean packages collapsed to a count. File contents never
+    leave the browser.
+  - **Supporting work.** `src/lib/typosquat.ts` created (pure-TypeScript
+    fallback implementing Levenshtein + homoglyph detection against an
+    embedded popular-package list). `App.tsx` registers `/check` and `/scan`.
+    Nav links to both pages added to `Layout`. New CSS tokens for the language
+    selector, check page, and scan page added to `index.css`.
+- **Tests:** Layout language-switcher persistence (5 tests), Check page with
+  mocked wasm (5 tests), Scan page with fixture lockfiles (5 tests).
+- **By:** joshfatoye0011-bit
+- **Closes:** #407, #408, #409, #410
+- **Status:** Merged.
+
 ### deprader_router contract — create_bounty / submit_claim / release
 
 - **What:** Initial Soroban smart contract at `contracts/deprader_router/`.

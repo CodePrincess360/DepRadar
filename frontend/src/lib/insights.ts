@@ -31,7 +31,19 @@ export function boardStats(bounties: Bounty[]): BoardStats {
   return stats;
 }
 
-/** User-facing names for contract states. */
+/**
+ * i18n keys for contract status values.
+ * Resolved at render time via useI18n().t(statusKey(s)).
+ */
+export function statusKey(status: BountyStatus | ClaimStatus): string {
+  return `status.${status}`;
+}
+
+/**
+ * Fallback plain-English labels used only by components that have not yet
+ * been wired to i18n (e.g. in legacy tests).
+ * @deprecated Use statusKey + useI18n instead.
+ */
 export const BOUNTY_LABEL: Record<BountyStatus, string> = {
   Open: "Open",
   Released: "Paid",

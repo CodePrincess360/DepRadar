@@ -5,17 +5,27 @@ import { Empty, ErrorState, Skeleton } from "../components/ui";
 import { listBounties } from "../lib/contract";
 import { formatAmount } from "../lib/format";
 import { boardStats } from "../lib/insights";
+import { useI18n } from "../lib/i18n";
 import type { Bounty, BountyStatus } from "../lib/types";
 import { useAsync } from "../lib/useAsync";
 
-const FILTERS: { key: string; label: string; status?: BountyStatus }[] = [
-  { key: "all", label: "All" },
-  { key: "open", label: "Open", status: "Open" },
-  { key: "paid", label: "Paid", status: "Released" },
-  { key: "refunded", label: "Refunded", status: "Cancelled" },
+type FilterKey = "all" | "open" | "paid" | "refunded";
+
+interface Filter {
+  key: FilterKey;
+  labelKey: string;
+  status?: BountyStatus;
+}
+
+const FILTERS: Filter[] = [
+  { key: "all",      labelKey: "board.filter.all" },
+  { key: "open",     labelKey: "board.filter.open",     status: "Open" },
+  { key: "paid",     labelKey: "board.filter.paid",     status: "Released" },
+  { key: "refunded", labelKey: "board.filter.refunded", status: "Cancelled" },
 ];
 
 export function BountyList() {
+  const { t } = useI18n();
   const state = useAsync(listBounties, "bounties");
   const [params, setParams] = useSearchParams();
   const filter = FILTERS.find((f) => f.key === params.get("status")) ?? FILTERS[0];
@@ -27,15 +37,12 @@ export function BountyList() {
       <section className="hero">
         <div className="hero-copy">
           <p className="eyebrow">
-            <span className="live-dot" aria-hidden /> Live on Stellar testnet
+            <span className="live-dot" aria-hidden /> {t("hero.eyebrow")}
           </p>
           <h1>
-            Funded bounties, <span className="grad">not empty advisories.</span>
+            {t("hero.heading.prefix")} <span className="grad">{t("hero.heading.accent")}</span>
           </h1>
-          <p className="lede">
-            DepRadar watches open-source registries for typosquats, malicious packages and known CVEs — and pays whoever
-            catches them first, on-chain, with every step verifiable.
-          </p>
+          <p className="lede">{t("hero.lede")}</p>
           <HeroStats bounties={state.status === "success" ? state.data : null} />
         </div>
         <Radar bounties={bounties} />
@@ -43,8 +50,8 @@ export function BountyList() {
 
       <section className="board">
         <div className="board-head">
-          <h2>Bounty board</h2>
-          <div className="chips" role="tablist" aria-label="Filter by status">
+          <h2>{t("board.heading")}</h2>
+          <div className="chips" role="tablist" aria-label={t("board.heading")}>
             {FILTERS.map((f) => {
               const count = f.status ? bounties.filter((b) => b.status === f.status).length : bounties.length;
               return (
@@ -56,7 +63,7 @@ export function BountyList() {
                   className={`chip ${f.key === filter.key ? "chip-on" : ""}`}
                   onClick={() => setParams(f.key === "all" ? {} : { status: f.key })}
                 >
-                  {f.label}
+                  {t(f.labelKey as Parameters<typeof t>[0])}
                   {state.status === "success" && <span className="chip-count">{count}</span>}
                 </button>
               );
@@ -76,8 +83,8 @@ export function BountyList() {
           (shown.length === 0 ? (
             <Empty>
               {bounties.length === 0
-                ? "No bounties yet — the radar is quiet."
-                : `No ${filter.label.toLowerCase()} bounties right now.`}
+                ? t("board.empty.none")
+                : t("board.empty.filtered", { status: t(filter.labelKey as Parameters<typeof t>[0]).toLowerCase() })}
             </Empty>
           ) : (
             <div className="grid">
@@ -92,12 +99,13 @@ export function BountyList() {
 }
 
 function HeroStats({ bounties }: { bounties: Bounty[] | null }) {
+  const { t } = useI18n();
   const stats = bounties && boardStats(bounties);
   const items = [
-    { label: "XLM paid to researchers", value: stats && formatAmount(stats.paidXlm), accent: true },
-    { label: "XLM locked in open bounties", value: stats && formatAmount(stats.lockedXlm) },
-    { label: "Bounties funded", value: stats && String(stats.total) },
-    { label: "Claims submitted", value: stats && String(stats.claims) },
+    { label: t("hero.stat.paidXlm"),   value: stats && formatAmount(stats.paidXlm),   accent: true },
+    { label: t("hero.stat.lockedXlm"), value: stats && formatAmount(stats.lockedXlm) },
+    { label: t("hero.stat.total"),     value: stats && String(stats.total) },
+    { label: t("hero.stat.claims"),    value: stats && String(stats.claims) },
   ];
   return (
     <dl className="hero-stats">
