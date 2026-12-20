@@ -2249,3 +2249,53 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### CI — Spell-check with `typos` — #431
+
+- **What:** Adds a `typos` job to [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  that runs the `typos` spell-checker over the repository, plus a
+  [`_typos.toml`](_typos.toml) config that allows the intentional typosquat
+  examples used in docs, fixtures and tests (e.g. `expresss`, `lodasj`,
+  `requezts`). Any real typos the check finds are fixed in the same PR.
+- **Verified:** the `typos` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #431
+- **Status:** In review.
+
+### CI — Check Markdown links with lychee — #432
+
+- **What:** Adds a link-check workflow under `.github/workflows/` that runs
+  `lychee` over `*.md` and `docs/` on a weekly schedule and on pull requests
+  that touch Markdown files. Broken links reported by the check are fixed in
+  the same PR.
+- **Verified:** the link-check job passes on the PR with no broken links.
+- **By:** <github-username>
+- **Closes:** #432
+- **Status:** In review.
+
+### CI — Auto-label PRs by changed paths — #433
+
+- **What:** Adds [`.github/labeler.yml`](.github/labeler.yml) mapping changed
+  paths to the existing area labels (e.g. `typosquat`, `contract`,
+  `frontend`, `client`, `docs`), and a workflow under `.github/workflows/`
+  that runs `actions/labeler` on pull requests so maintainers no longer label
+  by hand.
+- **Verified:** a test PR touching each area receives the matching labels;
+  the workflow runs green on the PR.
+- **By:** <github-username>
+- **Closes:** #433
+- **Status:** In review.
+
+### Testing — Fuzz targets for the lockfile parsers — #435
+
+- **What:** Adds `cargo-fuzz` targets under `fuzz/fuzz_targets/` for the
+  yarn, pnpm, poetry, Pipfile, Cargo and package-lock parsers, so untrusted
+  lockfile input is exercised beyond the existing typosquat target. Each
+  target feeds arbitrary bytes to its parser and asserts it returns without
+  panicking.
+- **Verified:** each target runs for 60s locally without crashing;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #435
+- **Status:** In review.

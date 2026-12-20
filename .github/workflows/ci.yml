@@ -27,6 +27,17 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  typos:
+    name: spell-check (typos)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: taiki-e/install-action@typos # typos-cli
+      - name: Run typos
+        run: typos --config _typos.toml
+
   lint-workflows:
     name: lint workflows (actionlint, zizmor)
     runs-on: ubuntu-latest

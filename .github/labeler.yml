@@ -1,0 +1,59 @@
+# Area labels — applied automatically by `.github/workflows/labeler.yml`
+# (actions/labeler v5 `changed-files` syntax).
+#
+# Each key is an existing area label; each rule lists globs such that a PR
+# touching any matching file receives that label.
+
+lockfile:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/lockfile/**'
+          - 'src/lockfile/**/*'
+
+typosquat:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/typosquat/**'
+          - 'src/typosquat/**/*'
+
+frontend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'frontend/**'
+          - 'frontend/**/*'
+
+client:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'client/**'
+          - 'client/**/*'
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - 'docs/**/*'
+          - '*.md'
+          - '**/*.md'
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/**'
+          - '.github/**/*'
+
+fuzz:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'fuzz/**'
+          - 'fuzz/**/*'
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'tests/**'
+          - 'tests/**/*'
+          - '**/*_test.*'
+          - '**/test_*.py'
+          - '**/*.test.*'
+          - '**/*.spec.*'
