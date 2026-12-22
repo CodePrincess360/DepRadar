@@ -399,3 +399,6 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-610 -->
 - #610: [contract] Contract test suite does not compile
+
+<!-- handsoff-issue-611 -->
+- #611: [contract] `approve_claim` aborts on the final approval
