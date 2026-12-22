@@ -396,3 +396,6 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-609 -->
 - #609: [contract] Contract does not compile: undefined variables in `approve_claim`
+
+<!-- handsoff-issue-610 -->
+- #610: [contract] Contract test suite does not compile
