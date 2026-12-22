@@ -393,3 +393,6 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-316 -->
 - #316: [repo-scan] Day 28: Fast scanning for large monorepos
+
+<!-- handsoff-issue-612 -->
+- #612: [contract] `expire_bounty` ignores the configured review window
