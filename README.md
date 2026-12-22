@@ -393,3 +393,6 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-316 -->
 - #316: [repo-scan] Day 28: Fast scanning for large monorepos
+
+<!-- handsoff-issue-609 -->
+- #609: [contract] Contract does not compile: undefined variables in `approve_claim`
