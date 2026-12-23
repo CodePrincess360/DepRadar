@@ -64,6 +64,10 @@ pub const MAX_DRIPS_SHARE_BPS: u32 = 2_000;
 pub const BPS_DENOMINATOR: u32 = 10_000;
 /// Seconds after a rejection during which the claimant may appeal it.
 pub const APPEAL_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
+/// Upper bound accepted by [`DepRaderRouter::set_review_window`]. A larger
+/// window would keep a creator from reclaiming funds for an unreasonable
+/// amount of time while a claim is pending.
+pub const MAX_REVIEW_WINDOW_SECS: u64 = 30 * 24 * 60 * 60;
 
 /// Contract-wide limits exposed to front ends via [`DepRaderRouter::get_config`].
 #[contracttype]
@@ -206,6 +210,8 @@ pub enum Error {
     InvalidApprovalsRequired = 32,
     AlreadyApproved = 33,
     InvalidPlatformFee = 34,
+    ReviewerIsClaimant = 35,
+    InvalidReviewWindow = 36,
 }
 
 #[contract]
@@ -327,6 +333,9 @@ impl DepRaderRouter {
     /// [`REVIEW_WINDOW_SECS`].
     pub fn set_review_window(env: Env, secs: u64) -> Result<(), Error> {
         let admin = require_admin(&env)?;
+        if secs > MAX_REVIEW_WINDOW_SECS {
+            return Err(Error::InvalidReviewWindow);
+        }
         env.storage()
             .instance()
             .set(&DataKey::ReviewWindowSecs, &secs);
@@ -883,7 +892,11 @@ impl DepRaderRouter {
             }
             let now = env.ledger().timestamp();
             let deadline_passed = now >= bounty.deadline;
-            let review_over = now >= bounty.deadline.saturating_add(review_window_secs(&env));
+            let review_deadline = bounty
+                .deadline
+                .checked_add(review_window_secs(&env))
+                .ok_or(Error::InvalidDeadline)?;
+            let review_over = now >= review_deadline;
             if !(review_over || (deadline_passed && bounty.pending_claims == 0)) {
                 return Err(Error::CancelTooEarly);
             }
@@ -924,7 +937,11 @@ impl DepRaderRouter {
         }
 
         let now = env.ledger().timestamp();
-        if now < bounty.deadline.saturating_add(REVIEW_WINDOW_SECS) {
+        let review_deadline = bounty
+            .deadline
+            .checked_add(review_window_secs(&env))
+            .ok_or(Error::InvalidDeadline)?;
+        if now < review_deadline {
             return Err(Error::CancelTooEarly);
         }
         if bounty.pending_claims != 0 {
@@ -1140,7 +1157,10 @@ impl DepRaderRouter {
             return Err(Error::Paused);
         }
 
-        load_open_pending(&env, bounty_id, claim_id)?;
+        let (_, claim) = load_open_pending(&env, bounty_id, claim_id)?;
+        if claim.claimant == caller {
+            return Err(Error::ReviewerIsClaimant);
+        }
 
         let approvals_key = DataKey::Approvals(bounty_id, claim_id);
         let mut approvals: soroban_sdk::Vec<Address> = get_persistent(&env, &approvals_key)
@@ -1161,8 +1181,6 @@ impl DepRaderRouter {
 
         if approvals.len() >= required {
             Self::release(env, caller, bounty_id, claim_id)?;
-        } else {
-            let _ = (bounty, claim);
         }
         Ok(())
     }
@@ -1178,16 +1196,11 @@ impl DepRaderRouter {
         }
 
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
-
-        let required = Self::get_approvals_required(env.clone());
-        if required > 1 {
-            let approvals: soroban_sdk::Vec<Address> =
-                get_persistent(&env, &DataKey::Approvals(bounty_id, claim_id))
-                    .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
-            if approvals.len() < required {
-                return Err(Error::NotAuthorized);
-            }
+        if claim.claimant == caller {
+            return Err(Error::ReviewerIsClaimant);
         }
+
+        check_release_preconditions(&env, &bounty, bounty_id, claim_id)?;
 
         // State first, transfer last.
         claim.status = ClaimStatus::Accepted;
@@ -1205,11 +1218,7 @@ impl DepRaderRouter {
             &claim.claimant,
             &claimant_payout,
         );
-        if drips_share > 0 {
-            if let Some(destination) = bounty.drips_destination.clone() {
-                token_client.transfer(&env.current_contract_address(), &destination, &drips_share);
-            }
-        }
+        transfer_drips_share(&env, &token_client, &bounty, drips_share);
 
         env.events().publish(
             (symbol_short!("released"), bounty_id),
@@ -1234,6 +1243,10 @@ impl DepRaderRouter {
     ) -> Result<(), Error> {
         let admin = require_admin(&env)?;
 
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
         let key = DataKey::Bounty(bounty_id);
         let mut bounty: Bounty = get_persistent(&env, &key).ok_or(Error::BountyNotFound)?;
         if bounty.status != BountyStatus::Open {
@@ -1245,6 +1258,9 @@ impl DepRaderRouter {
         let mut seen_claims = soroban_sdk::Vec::new(&env);
         for i in 0..shares.len() {
             let (claim_id, bps) = shares.get(i).unwrap();
+            if bps == 0 {
+                return Err(Error::InvalidShares);
+            }
             total_bps = total_bps.checked_add(bps).ok_or(Error::InvalidShares)?;
 
             // Check for duplicates
@@ -1255,11 +1271,14 @@ impl DepRaderRouter {
             }
             seen_claims.push_back(claim_id);
 
-            // Verify claim is pending
+            // Verify claim is pending and not owned by the caller
             let claim: Claim = get_persistent(&env, &DataKey::Claim(bounty_id, claim_id))
                 .ok_or(Error::ClaimNotFound)?;
             if claim.status != ClaimStatus::Pending {
                 return Err(Error::ClaimNotPending);
+            }
+            if claim.claimant == admin {
+                return Err(Error::ReviewerIsClaimant);
             }
         }
 
@@ -1267,21 +1286,30 @@ impl DepRaderRouter {
             return Err(Error::InvalidShares);
         }
 
+        // Apply the same approval rules as `release`.
+        check_approvals_required(&env, bounty_id, &shares)?;
+
+        // The Drips share is taken off the top; the remaining amount is split
+        // across the claimants so payouts plus the Drips share always equal
+        // the bounty amount.
+        let drips_share = drips_share_amount(bounty.amount, bounty.drips_share_bps);
+        let distributable = bounty.amount - drips_share;
+
         // Calculate and distribute payouts
         let token_client = token::Client::new(&env, &bounty.token);
         let mut total_base: i128 = 0;
         for i in 0..shares.len() {
             let (_, bps) = shares.get(i).unwrap();
-            total_base += (bounty.amount * (bps as i128)) / 10_000;
+            total_base += (distributable * (bps as i128)) / 10_000;
         }
-        let rounding_remainder = bounty.amount - total_base;
+        let rounding_remainder = distributable - total_base;
 
         for i in 0..shares.len() {
             let (claim_id, bps) = shares.get(i).unwrap();
             let mut claim: Claim =
                 get_persistent(&env, &DataKey::Claim(bounty_id, claim_id)).unwrap();
 
-            let mut payout = (bounty.amount * (bps as i128)) / 10_000;
+            let mut payout = (distributable * (bps as i128)) / 10_000;
             if i == 0 {
                 // The first share receives the rounding remainder only.
                 payout += rounding_remainder;
@@ -1297,6 +1325,8 @@ impl DepRaderRouter {
                 (claim_id, claim.claimant.clone(), payout, admin.clone()),
             );
         }
+
+        transfer_drips_share(&env, &token_client, &bounty, drips_share);
 
         bounty.status = BountyStatus::Released;
         bounty.pending_claims -= shares.len();
@@ -1359,6 +1389,69 @@ fn require_admin_or_reviewer(env: &Env, caller: Address) -> Result<Address, Erro
     }
     bump_instance(env);
     Ok(caller)
+}
+
+/// Checks the release preconditions shared by `release` and `release_split`:
+/// the contract must not be paused and the configured number of distinct
+/// reviewer approvals must have been recorded for the claim(s) being paid.
+fn check_release_preconditions(
+    env: &Env,
+    bounty: &Bounty,
+    bounty_id: u64,
+    claim_id: u32,
+) -> Result<(), Error> {
+    if DepRaderRouter::is_paused(env.clone()) {
+        return Err(Error::Paused);
+    }
+    let required = DepRaderRouter::get_approvals_required(env.clone());
+    if required > 1 {
+        let approvals: soroban_sdk::Vec<Address> =
+            get_persistent(env, &DataKey::Approvals(bounty_id, claim_id))
+                .unwrap_or_else(|| soroban_sdk::Vec::new(env));
+        if approvals.len() < required {
+            return Err(Error::NotAuthorized);
+        }
+    }
+    let _ = bounty;
+    Ok(())
+}
+
+/// Checks that every claim in a split release has the required number of
+/// distinct reviewer approvals.
+fn check_approvals_required(
+    env: &Env,
+    bounty_id: u64,
+    shares: &soroban_sdk::Vec<(u32, u32)>,
+) -> Result<(), Error> {
+    let required = DepRaderRouter::get_approvals_required(env.clone());
+    if required <= 1 {
+        return Ok(());
+    }
+    for i in 0..shares.len() {
+        let (claim_id, _) = shares.get(i).unwrap();
+        let approvals: soroban_sdk::Vec<Address> =
+            get_persistent(env, &DataKey::Approvals(bounty_id, claim_id))
+                .unwrap_or_else(|| soroban_sdk::Vec::new(env));
+        if approvals.len() < required {
+            return Err(Error::NotAuthorized);
+        }
+    }
+    Ok(())
+}
+
+/// Transfers the Drips share of a released bounty to its configured
+/// destination, if any.
+fn transfer_drips_share(
+    env: &Env,
+    token_client: &token::Client,
+    bounty: &Bounty,
+    drips_share: i128,
+) {
+    if drips_share > 0 {
+        if let Some(destination) = bounty.drips_destination.clone() {
+            token_client.transfer(&env.current_contract_address(), &destination, &drips_share);
+        }
+    }
 }
 
 /// Loads a bounty that must be `Open` and one of its claims that must be

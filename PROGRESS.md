@@ -2249,3 +2249,58 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Contract — `release_split` pause, approval and Drips checks — #613
+
+- **What:** `release_split` in `contracts/deprader_router/src/lib.rs` now
+  applies the same rules as `release`: it rejects calls while the contract is
+  paused, enforces `approvals_required`, and pays the bounty's Drips share to
+  the configured destination before paying the claimant. A share of 0 bps is
+  rejected, so a claim can no longer be marked `Accepted` with nothing paid.
+  Payouts plus the Drips share always add up to the bounty amount.
+- **Tests:** four new tests in `contracts/deprader_router/src/test.rs`, one
+  each for the paused contract, the approval requirement, the Drips share
+  payout and the 0 bps rejection, plus an assertion that payouts plus the
+  Drips share equal the bounty amount.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #613
+- **Status:** In review.
+
+### Contract — Reject reviewer self-release — #614
+
+- **What:** `release`, `release_split` and `approve_claim` in
+  `contracts/deprader_router/src/lib.rs` now reject the call when the caller
+  owns a claim being paid, with a dedicated error code. The new error is
+  documented in [`docs/contract-errors.md`](docs/contract-errors.md).
+- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover all three
+  functions rejecting a reviewer who is also the claimant.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #614
+- **Status:** In review.
+
+### Contract — Upper limit for `set_review_window` — #616
+
+- **What:** Adds a `MAX_REVIEW_WINDOW_SECS` constant to
+  `contracts/deprader_router/src/lib.rs` and rejects larger values in
+  `set_review_window`, so a huge window can no longer block a creator's
+  refund. The deadline + window arithmetic is checked so it cannot overflow.
+- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover the
+  maximum accepted value and one second above it being rejected.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #616
+- **Status:** In review.
+
+### Tooling — Fix package name and wasm target in `deploy.sh` — #620
+
+- **What:** `scripts/deploy.sh` now builds the `deprader-router` package
+  (previously `deprader_router`, which cargo could not find) and uses the
+  `wasm32v1-none` target, matching CI. `DEPLOYMENT.md` and
+  `docs/drips-integration.md` are updated to the same package name and
+  target.
+- **Verified:** the build command from the script succeeds; script, docs and
+  CI use the same target.
+- **Closes:** #620
+- **Status:** In review.

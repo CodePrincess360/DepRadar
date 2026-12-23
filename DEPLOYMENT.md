@@ -4,9 +4,9 @@ This document describes how to deploy and upgrade the `deprader_router` contract
 
 ## Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) with the `wasm32-unknown-unknown` target:
+- [Rust](https://www.rust-lang.org/tools/install) with the `wasm32v1-none` target:
   ```bash
-  rustup target add wasm32-unknown-unknown
+  rustup target add wasm32v1-none
   ```
 - The [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli) (v21 or newer):
   ```bash
@@ -78,13 +78,13 @@ If you prefer to run the steps by hand, the script performs:
 
 1. Build the optimized WASM:
 ```bash
-cargo build --target wasm32-unknown-unknown --release --package deprader_router
+cargo build --target wasm32v1-none --release --package deprader-router
 ```
 
 2. Optimize the WASM (optional but recommended):
 ```bash
 stellar contract optimize \
-  --wasm target/wasm32-unknown-unknown/release/deprader_router.wasm \
+  --wasm target/wasm32v1-none/release/deprader_router.wasm \
   --wasm-out deprader_router_optimized.wasm
 ```
 
@@ -163,9 +163,9 @@ The `upgrade` function allows the admin to update the contract to new WASM witho
 
 1. Build the new contract version:
 ```bash
-cargo build --target wasm32-unknown-unknown --release --package deprader_router
+cargo build --target wasm32v1-none --release --package deprader-router
 stellar contract optimize \
-  --wasm target/wasm32-unknown-unknown/release/deprader_router.wasm \
+  --wasm target/wasm32v1-none/release/deprader_router.wasm \
   --wasm-out deprader_router_v2.wasm
 ```
 
