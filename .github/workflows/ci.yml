@@ -242,35 +242,3 @@ jobs:
           name: lighthouse-report
           path: frontend/.lighthouseci/
           if-no-files-found: warn
-
-  nightly-ecosystem-sweep:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - name: Scan Drips Wave repositories (read-only, rate-limited)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SWEEP_REPOS_FILE: .github/drips-wave-repos.txt
-          SWEEP_OUTPUT_DIR: sweep-report
-          SWEEP_RATE_LIMIT_MS: '1000'
-        run: npm run sweep:ecosystem
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-      - name: Run smoke test against testnet
-        run: npm run e2e
-      - name: Upload Playwright report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: nightly-ecosystem-sweep-report
-          path: sweep-report/
-          retention-days: 30
-          if-no-files-found: warn

@@ -2249,3 +2249,61 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Security — Fix `npm audit` findings in `client/` and `frontend/` — #624
+
+- **What:** Updates the vulnerable transitive dependencies in
+  `client/package-lock.json` and `frontend/package-lock.json` so
+  `npm audit --omit=dev --audit-level=high` passes in both packages. The
+  high-severity `follow-redirects` advisory (GHSA-mrwp-f3q8-3g9p) is cleared
+  in both lockfiles, and the moderate `i18next` and `semver` findings in
+  `frontend/` are resolved by bumping the affected packages (using
+  `overrides` only where a direct bump was not possible).
+- **Verified:** `npm audit --omit=dev --audit-level=high` reports no
+  vulnerabilities in `client/` and `frontend/`; existing tests still pass.
+- **By:** <github-username>
+- **Closes:** #624
+- **Status:** In review.
+
+### CI — Remove the duplicate ecosystem sweep jobs — #625
+
+- **What:** Removes the ecosystem sweep jobs from
+  [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
+  [`.github/workflows/audit.yml`](.github/workflows/audit.yml), leaving a
+  single scheduled sweep in
+  [`.github/workflows/repo-sweep.yml`](.github/workflows/repo-sweep.yml). The
+  removed `ci.yml` job also ran `npm ci` in the repo root, which has no
+  `package.json` and always failed. The Playwright test now runs from
+  `frontend/`.
+- **Verified:** only `repo-sweep.yml` runs the sweep; a manual run of the
+  workflow succeeds (link in the PR).
+- **By:** <github-username>
+- **Closes:** #625
+- **Status:** In review.
+
+### CI — Run CodeQL on the Rust code and workflows — #627
+
+- **What:** Adds `rust` and `actions` to the language matrix in
+  [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml), alongside
+  the existing `javascript-typescript` analysis, so the scanner, the contract
+  and the workflows are scanned.
+- **Verified:** CodeQL runs green for all three languages on the PR.
+- **By:** <github-username>
+- **Closes:** #627
+- **Status:** In review.
+
+### Data — Regenerate the invalid popular-package datasets — #628
+
+- **What:** Regenerates `data/popular-packages/go-top1000.json`,
+  `data/popular-packages/maven-top1000.json` and
+  `data/popular-packages/packagist-top1000.json`, which were truncated or
+  malformed part-way through, in the same format as `npm-top1000.json`.
+  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs) gains a test that
+  parses every dataset file and fails if any is malformed or contains
+  duplicates.
+- **Verified:** all datasets parse with no duplicates; the new test fails on
+  a malformed file; `cargo fmt`, `cargo clippy -- -D warnings` and
+  `cargo test --workspace` pass.
+- **By:** <github-username>
+- **Closes:** #628
+- **Status:** In review.
