@@ -616,6 +616,108 @@ fn test_claims_of_is_capped_per_claimant() {
     );
 }
 
+// ------------------------------------------------------- bounties_of index
+
+#[test]
+fn test_bounties_of_empty_for_unknown_creator() {
+    let t = setup();
+    let stranger = Address::generate(&t.env);
+
+    // No bounties at all.
+    assert_eq!(t.client.bounties_of(&stranger, &0, &10).len(), 0);
+
+    // Bounties exist, but belong to someone else.
+    t.create();
+    t.create();
+    assert_eq!(t.client.bounties_of(&stranger, &0, &10).len(), 0);
+}
+
+#[test]
+fn test_bounties_of_returns_single_page_in_creation_order() {
+    let t = setup();
+    let first = t.create();
+    let second = t.create();
+    let third = t.create();
+
+    let page = t.client.bounties_of(&t.creator, &0, &10);
+    assert_eq!(page.len(), 3);
+    assert_eq!(page.get(0).unwrap(), first);
+    assert_eq!(page.get(1).unwrap(), second);
+    assert_eq!(page.get(2).unwrap(), third);
+}
+
+#[test]
+fn test_bounties_of_pagination() {
+    let t = setup();
+    let mut expected = soroban_sdk::Vec::new(&t.env);
+    for _ in 0..5u64 {
+        expected.push_back(t.create());
+    }
+
+    // Walk the whole index two at a time.
+    let mut walked = soroban_sdk::Vec::new(&t.env);
+    let mut start = 0u32;
+    while start < 5 {
+        let page = t.client.bounties_of(&t.creator, &start, &2);
+        assert!(page.len() <= 2);
+        for id in page.iter() {
+            walked.push_back(id);
+        }
+        start += 2;
+    }
+    assert_eq!(walked, expected);
+
+    // Slice in the middle.
+    let page = t.client.bounties_of(&t.creator, &1, &2);
+    assert_eq!(page.len(), 2);
+    assert_eq!(page.get(0).unwrap(), expected.get(1).unwrap());
+    assert_eq!(page.get(1).unwrap(), expected.get(2).unwrap());
+
+    // Limit larger than the remainder clamps to what's left.
+    let tail = t.client.bounties_of(&t.creator, &3, &10);
+    assert_eq!(tail.len(), 2);
+    assert_eq!(tail.get(0).unwrap(), expected.get(3).unwrap());
+    assert_eq!(tail.get(1).unwrap(), expected.get(4).unwrap());
+
+    // Out-of-range start yields an empty vec.
+    assert_eq!(t.client.bounties_of(&t.creator, &5, &10).len(), 0);
+    assert_eq!(t.client.bounties_of(&t.creator, &100, &10).len(), 0);
+
+    // Zero limit yields an empty vec.
+    assert_eq!(t.client.bounties_of(&t.creator, &0, &0).len(), 0);
+}
+
+#[test]
+fn test_bounties_of_is_per_creator() {
+    let t = setup();
+    let other = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&other, &1_000);
+
+    let mine = t.create();
+    let theirs = t.client.create_bounty(
+        &other,
+        &t.s("org/repo#456"),
+        &None,
+        &None,
+        &None,
+        &AMOUNT,
+        &t.token.address,
+        &DEADLINE,
+        &0,
+        &None,
+    );
+    let mine_again = t.create();
+
+    let mine_page = t.client.bounties_of(&t.creator, &0, &10);
+    assert_eq!(mine_page.len(), 2);
+    assert_eq!(mine_page.get(0).unwrap(), mine);
+    assert_eq!(mine_page.get(1).unwrap(), mine_again);
+
+    let theirs_page = t.client.bounties_of(&other, &0, &10);
+    assert_eq!(theirs_page.len(), 1);
+    assert_eq!(theirs_page.get(0).unwrap(), theirs);
+}
+
 // ------------------------------------------------------ reject / release
 
 #[test]

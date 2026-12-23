@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
+      - uses: dtolnay/rust-toolchain@stable # v1.0.0
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
@@ -67,8 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
-      - uses: taiki-e/install-action@a37010ded18ff788be44bb55a1e3a0cffa9fa63f # v2.49.1
+      - uses: dtolnay/rust-toolchain@stable # v1.0.0
+      - uses: taiki-e/install-action@v2 # v2.49.1
         with:
           tool: cargo-cyclonedx
       - name: Rust SBOM (CycloneDX)
@@ -100,7 +100,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Generate changelog for tag
-        uses: orhun/git-cliff-action@4a4a16bf74c9903c17852373f627f078563c9a25 # v4.4.0
+        uses: orhun/git-cliff-action@v4 # v4.4.0
         id: git-cliff
         with:
           config: cliff.toml

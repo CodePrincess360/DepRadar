@@ -1,7 +1,13 @@
 use std::path::PathBuf;
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 use deprader::repo_scan::{self, Result};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ScanFormat {
+    Json,
+    Sarif,
+}
 
 #[derive(Debug, Args)]
 pub struct ScanArgs {
@@ -11,6 +17,15 @@ pub struct ScanArgs {
     /// Ignore pattern, relative to the scan root.
     #[arg(long)]
     exclude: Vec<String>,
+    /// Output format for the report.
+    #[arg(long, value_enum, default_value_t = ScanFormat::Json)]
+    format: ScanFormat,
+    /// Write the report to this file instead of stdout.
+    #[arg(long)]
+    output: Option<PathBuf>,
+    /// Exit with a non-zero status when findings are present.
+    #[arg(long)]
+    fail_on_findings: bool,
     /// Fetch and verify the configured signed community IOC feed before scanning.
     #[arg(long, requires_all = ["rules_url", "rules_public_key"])]
     update_rules: bool,
@@ -39,8 +54,30 @@ pub fn scan(args: ScanArgs, configured_excludes: &[String]) -> Result<()> {
         Vec::new()
     };
     let report = repo_scan::scan(&args.path, exclude, &indicators)?;
-    serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
-    println!();
+    let rendered = match args.format {
+        ScanFormat::Json => {
+            let mut out = serde_json::to_vec_pretty(&report)?;
+            out.push(b'\n');
+            out
+        }
+        ScanFormat::Sarif => {
+            let mut out = serde_json::to_vec_pretty(&deprader::report::sarif::from_repo_scan(
+                &report,
+            ))?;
+            out.push(b'\n');
+            out
+        }
+    };
+    match &args.output {
+        Some(path) => std::fs::write(path, &rendered)?,
+        None => {
+            use std::io::Write;
+            std::io::stdout().lock().write_all(&rendered)?;
+        }
+    }
+    if args.fail_on_findings && !report.findings.is_empty() {
+        return Err(format!("{} finding(s) detected", report.findings.len()).into());
+    }
     Ok(())
 }
 

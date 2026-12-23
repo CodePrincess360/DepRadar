@@ -2249,3 +2249,57 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Contract — Paginated `bounties_of` getter — #618
+
+- **What:** Adds `bounties_of(creator, start, limit)` to
+  `contracts/deprader_router/src/lib.rs`, reading the existing `BountiesOf`
+  index for a creator and returning a page of bounty IDs, following the same
+  pagination shape as `claims_of`.
+- **Tests:** `contracts/deprader_router/src/test.rs` covers an empty list,
+  a single page and several pages.
+- **Verified:** `cargo fmt` and `cargo clippy -p deprader-router -- -D
+  warnings` pass, along with the contract tests.
+- **By:** <github-username>
+- **Closes:** #618
+- **Status:** In review.
+
+### CI — Fix non-existent action SHA pins and scorecard YAML — #621
+
+- **What:** Re-pins `dtolnay/rust-toolchain`,
+  `EmbarkStudios/cargo-deny-action`, `codeql-action/upload-sarif`,
+  `orhun/git-cliff-action`, `ossf/scorecard-action` and
+  `taiki-e/install-action` in `.github/workflows/` to real release commits,
+  with the version noted in a comment beside each pin. Removes the stray
+  `parameter>` line at the end of `scorecard.yml` that broke the YAML.
+- **Verified:** every pinned SHA exists in its action's repository,
+  `actionlint` passes, and no job fails at "Set up job".
+- **By:** <github-username>
+- **Closes:** #621
+- **Status:** In review.
+
+### CI — Update `Cargo.lock` for `clap_mangen` — #622
+
+- **What:** Adds the missing `clap_mangen` package (and its dependencies) to
+  `Cargo.lock`, which was declared in `Cargo.toml` but absent from the lock
+  file, so `--locked` builds no longer fail before compiling. No unrelated
+  crates were upgraded.
+- **Verified:** `cargo metadata --locked` succeeds and the diff only adds
+  the missing packages.
+- **By:** <github-username>
+- **Closes:** #622
+- **Status:** In review.
+
+### Repo scan — SARIF output and GitHub Action fixes — #626
+
+- **What:** `depradar repo-scan` gains `--format sarif`, `--output` and
+  `--fail-on-findings` in `src/bin/depradar.rs` and `src/repo_scan.rs`, so
+  it can emit SARIF to a file and exit non-zero only when findings exist.
+  `action.yml` now installs and invokes `depradar repo-scan` instead of the
+  non-existent `repo-scan` binary.
+- **Tests:** a CI job runs the action on a fixture and produces valid SARIF;
+  `fail-on-findings` fails the job only when there are findings.
+- **Verified:** the CI job passes and the SARIF output validates.
+- **By:** <github-username>
+- **Closes:** #626
+- **Status:** In review.

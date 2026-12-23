@@ -32,7 +32,7 @@ jobs:
         run: npm run build
         env:
           VITE_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
-      - uses: dtolnay/rust-toolchain@6d653acede28d24f02e3cd7ee9f9dd675e1abd59 # stable
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
       - name: Build the public scan badge
         working-directory: .
         run: |

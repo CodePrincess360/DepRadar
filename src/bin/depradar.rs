@@ -73,7 +73,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Scan repository files and write a private JSON report to stdout
+    /// Scan repository files and write a private JSON or SARIF report
     RepoScan(repo_commands::ScanArgs),
     /// Render the README badge from the latest publishable report
     RepoBadge {
@@ -334,7 +334,7 @@ fn main() -> ExitCode {
     };
 
     match cli.command {
-        Command::RepoScan(args) => repo_result(repo_commands::scan(
+        Command::RepoScan(args) => repo_scan_result(repo_commands::scan(
             args,
             project_config
                 .as_ref()
@@ -493,6 +493,19 @@ fn run_cache(action: CacheAction, format: Format) -> ExitCode {
 fn repo_result(result: deprader::repo_scan::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Maps a `repo-scan` outcome to an exit code: findings with
+/// `--fail-on-findings` exit 1, errors exit 2.
+fn repo_scan_result(result: deprader::repo_scan::Result<bool>) -> ExitCode {
+    match result {
+        Ok(false) => ExitCode::SUCCESS,
+        Ok(true) => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::from(2)

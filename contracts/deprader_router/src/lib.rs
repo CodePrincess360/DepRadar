@@ -1068,6 +1068,41 @@ impl DepRaderRouter {
         out
     }
 
+    /// Returns a page of the bounty IDs created by `creator`, in creation
+    /// order.
+    ///
+    /// The per-creator index is capped at [`MAX_BOUNTIES_PER_CREATOR`]
+    /// entries; once a creator hits the cap, new bounties are rejected with
+    /// [`Error::TooManyBounties`]. Pagination is zero-based: `start` is the
+    /// index of the first entry to return and `limit` is the maximum number
+    /// of entries to return. If `start` is past the end of the index or
+    /// `limit` is zero, an empty vector is returned. The result is the slice
+    /// `[start, min(start + limit, len))`.
+    pub fn bounties_of(
+        env: Env,
+        creator: Address,
+        start: u32,
+        limit: u32,
+    ) -> soroban_sdk::Vec<u64> {
+        let bounties: soroban_sdk::Vec<u64> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::BountiesOf(creator))
+            .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+
+        let len = bounties.len();
+        let mut out = soroban_sdk::Vec::new(&env);
+        if limit == 0 || start >= len {
+            return out;
+        }
+
+        let end = start.saturating_add(limit).min(len);
+        for i in start..end {
+            out.push_back(bounties.get(i).unwrap());
+        }
+        out
+    }
+
     /// Allows a claimant to withdraw their own pending claim.
     pub fn withdraw_claim(
         env: Env,

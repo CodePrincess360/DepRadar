@@ -83,6 +83,193 @@ fn rule_index(kind: &FindingKind) -> usize {
     }
 }
 
+/// A SARIF rule for a repository scan finding.
+struct RepoRule {
+    id: &'static str,
+    name: &'static str,
+    short: &'static str,
+    full: &'static str,
+    default_severity: Severity,
+}
+
+const REPO_RULES: [RepoRule; 4] = [
+    RepoRule {
+        id: "repo-scan/typosquat",
+        name: "RepoTyposquat",
+        short: "Dependency name imitates a popular package",
+        full: "A dependency declared in the repository is within a few edits of, or uses \
+               lookalike characters to impersonate, a widely used package.",
+        default_severity: Severity::High,
+    },
+    RepoRule {
+        id: "repo-scan/vulnerability",
+        name: "RepoKnownVulnerability",
+        short: "Dependency version has a known vulnerability",
+        full: "OSV reports a published security advisory affecting the version declared \
+               in the repository.",
+        default_severity: Severity::High,
+    },
+    RepoRule {
+        id: "repo-scan/non-registry-source",
+        name: "RepoNonRegistrySource",
+        short: "Dependency is installed from outside the registry",
+        full: "The dependency comes from a git URL, a tarball URL or a local path instead \
+               of the package registry, so registry-side checks don't cover it.",
+        default_severity: Severity::Low,
+    },
+    RepoRule {
+        id: "repo-scan/deprecated",
+        name: "RepoDeprecatedDependency",
+        short: "Dependency version is deprecated or yanked",
+        full: "The package registry flagged this version.",
+        default_severity: Severity::Low,
+    },
+];
+
+fn repo_rule_index(kind: &FindingKind) -> usize {
+    match kind {
+        FindingKind::Typosquat { .. } => 0,
+        FindingKind::Vulnerability { .. } => 1,
+        FindingKind::NonRegistrySource { .. } => 2,
+        FindingKind::Deprecated { .. } => 3,
+        FindingKind::License { .. } => 0,
+    }
+}
+
+/// Renders a repository scan report as a SARIF log. Each result points at
+/// the manifest file and line where the dependency was declared.
+pub fn repo_scan_to_sarif(
+    report: &crate::repo_scan::RepoScanReport,
+    advisories: &AdvisorySeverities,
+) -> Value {
+    let rules: Vec<Value> = REPO_RULES
+        .iter()
+        .map(|rule| {
+            json!({
+                "id": rule.id,
+                "name": rule.name,
+                "shortDescription": { "text": rule.short },
+                "fullDescription": { "text": rule.full },
+                "helpUri": INFORMATION_URI,
+                "defaultConfiguration": { "level": level(rule.default_severity) },
+                "properties": {
+                    "tags": ["security", "supply-chain"],
+                    "security-severity": security_severity(rule.default_severity),
+                },
+            })
+        })
+        .collect();
+    let results: Vec<Value> = report
+        .findings
+        .iter()
+        .map(|finding| repo_result(finding, advisories))
+        .collect();
+
+    json!({
+        "$schema": SARIF_SCHEMA,
+        "version": SARIF_VERSION,
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "DepRadar",
+                    "informationUri": INFORMATION_URI,
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "rules": rules,
+                },
+            },
+            "results": results,
+        }],
+    })
+}
+
+fn repo_result(
+    finding: &crate::repo_scan::RepoFinding,
+    advisories: &AdvisorySeverities,
+) -> Value {
+    let severity = severity_of(&finding.finding, advisories);
+    let index = repo_rule_index(&finding.finding.kind);
+    let uri = finding
+        .path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .to_string();
+    let line = finding.line.unwrap_or(1).max(1);
+    let advisory = match &finding.finding.kind {
+        FindingKind::Vulnerability { advisory_id, .. } => advisory_id.as_str(),
+        _ => "",
+    };
+    let malicious = is_malicious(&finding.finding);
+    let fingerprint = format!(
+        "{}:{}:{}@{}:{advisory}",
+        REPO_RULES[index].id,
+        finding.finding.ecosystem.as_osv_str(),
+        finding.finding.package,
+        finding.finding.version.as_deref().unwrap_or("")
+    );
+    let mut tags = vec!["security", "supply-chain"];
+    if malicious {
+        tags.push("malware");
+    }
+
+    let mut properties = Map::new();
+    properties.insert("package".into(), json!(finding.finding.package));
+    properties.insert("version".into(), json!(finding.finding.version));
+    properties.insert(
+        "ecosystem".into(),
+        json!(finding.finding.ecosystem.as_osv_str()),
+    );
+    properties.insert("direct".into(), json!(finding.finding.direct));
+    properties.insert("severity".into(), json!(label(severity)));
+    properties.insert(
+        "security-severity".into(),
+        json!(security_severity(severity)),
+    );
+    properties.insert("malicious".into(), json!(malicious));
+    properties.insert("tags".into(), json!(tags));
+    let mut message = format!("[{}] {}", label(severity), finding.finding);
+    if let FindingKind::Vulnerability {
+        known_exploited,
+        epss_score,
+        ..
+    } = &finding.finding.kind
+    {
+        if let Some(known_exploited) = known_exploited {
+            properties.insert("known_exploited".into(), json!(known_exploited));
+        }
+        if let Some(epss_score) = epss_score {
+            properties.insert("epss_score".into(), json!(epss_score));
+        }
+        if let Some(published) = advisories.published(advisory) {
+            properties.insert("published".into(), json!(published));
+        }
+        if let Some(remediation) = advisories.remediation(advisory) {
+            if let Some(fix) = &remediation.in_major {
+                properties.insert("fixed_version".into(), json!(fix));
+            }
+            if let Some(alternative) = &remediation.major_upgrade {
+                properties.insert("major_upgrade".into(), json!(alternative));
+            }
+            message.push_str(&format!(" ({remediation})"));
+        }
+    }
+
+    json!({
+        "ruleId": REPO_RULES[index].id,
+        "ruleIndex": index,
+        "level": level(severity),
+        "message": { "text": message },
+        "locations": [{
+            "physicalLocation": {
+                "artifactLocation": { "uri": uri },
+                "region": { "startLine": line },
+            },
+        }],
+        "partialFingerprints": { "depradar/v1": fingerprint },
+        "properties": Value::Object(properties),
+    })
+}
+
 fn level(severity: Severity) -> &'static str {
     match severity {
         Severity::Critical | Severity::High => "error",

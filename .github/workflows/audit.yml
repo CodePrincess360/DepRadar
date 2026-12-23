@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: dtolnay/rust-toolchain@a54c7afa936fefeb4456b2dd8068152669aa8203 # stable
+      - uses: dtolnay/rust-toolchain@21dc36fb71dd22e3312ba1f32294e854eacbe8e4 # stable
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: EmbarkStudios/cargo-deny-action@e2f2a6d0a1e2b3c4d5e6f7a8b9c0d1e2f3a4b5c6 # v2
+      - uses: EmbarkStudios/cargo-deny-action@3fd3802e88374d3fe9159b834c71b1e6a06d4d9b # v2.0.14
         with:
           command: check licenses bans sources
 

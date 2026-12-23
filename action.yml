@@ -32,6 +32,14 @@ outputs:
 runs:
   using: 'composite'
   steps:
+    - name: Install depradar
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v depradar >/dev/null 2>&1; then
+          cargo install --locked --path "$GITHUB_ACTION_PATH"
+        fi
+
     - name: Run repo-scan
       id: scan
       shell: bash
@@ -45,7 +53,7 @@ runs:
         if [ "$INPUT_FAIL_ON_FINDINGS" = "true" ]; then
           args+=(--fail-on-findings)
         fi
-        repo-scan "$INPUT_PATH" "${args[@]}"
+        depradar repo-scan "$INPUT_PATH" "${args[@]}"
         echo "sarif-file=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
 
     - name: Upload SARIF to Security tab
