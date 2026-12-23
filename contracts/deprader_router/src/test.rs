@@ -1,7 +1,7 @@
 use super::{
     BountyStatus, ClaimStatus, DepRaderRouter, DepRaderRouterClient, Error,
     MAX_BOUNTY_DURATION_SECS, MAX_CLAIMS_PER_BOUNTY, MAX_DRIPS_SHARE_BPS, MAX_ECOSYSTEM_LEN,
-    MAX_PACKAGE_LEN, MAX_REF_LEN, REVIEW_WINDOW_SECS,
+    MAX_FUNDERS_PER_BOUNTY, MAX_PACKAGE_LEN, MAX_REF_LEN, REVIEW_WINDOW_SECS,
 };
 use soroban_sdk::{
     symbol_short,
@@ -1532,4 +1532,181 @@ fn confirmed_report_proof_is_persisted_only_for_successful_bounties() {
         Err(Ok(Error::InvalidAmount)),
     );
     assert_eq!(t.client.bounty_proof(&(id + 1)), None);
+}
+
+// ------------------------------------------------- approvals (#615)
+
+#[test]
+fn test_removed_reviewer_approval_no_longer_counts() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (_, claim_id) = t.claim(bounty_id);
+
+    let reviewer = Address::generate(&t.env);
+    t.add_reviewer(&reviewer);
+    t.client.approve_claim(&reviewer, &bounty_id, &claim_id);
+
+    // The reviewer is removed after approving; their approval must stop
+    // counting towards the required approvals.
+    t.client.remove_reviewer(&reviewer);
+
+    assert_eq!(
+        t.client.try_release(&t.admin, &bounty_id, &claim_id),
+        Err(Ok(Error::InsufficientApprovals))
+    );
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().status,
+        BountyStatus::Open
+    );
+
+    // A current reviewer's approval unblocks the release.
+    let other = Address::generate(&t.env);
+    t.add_reviewer(&other);
+    t.client.approve_claim(&other, &bounty_id, &claim_id);
+    t.client.release(&t.admin, &bounty_id, &claim_id);
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().status,
+        BountyStatus::Released
+    );
+}
+
+// ------------------------------------------------- missing checks (#617)
+
+#[test]
+fn test_fund_bounty_rejected_while_paused() {
+    let t = setup();
+    let bounty_id = t.create();
+    let funder = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &500);
+
+    t.client.set_paused(&true);
+    assert_eq!(
+        t.client.try_fund_bounty(&funder, &bounty_id, &100),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(t.client.get_bounty(&bounty_id).unwrap().amount, AMOUNT);
+}
+
+#[test]
+fn test_deposit_to_pool_rejected_while_paused() {
+    let t = setup();
+    t.client.set_pool_address(&t.creator);
+
+    t.client.set_paused(&true);
+    assert_eq!(
+        t.client
+            .try_deposit_to_pool(&t.creator, &t.token.address, &100),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(t.client.get_pool_balance(&t.token.address), 0);
+}
+
+#[test]
+fn test_fund_bounty_rejected_after_deadline() {
+    let t = setup();
+    let bounty_id = t.create();
+    let funder = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &500);
+
+    t.env.ledger().set_timestamp(DEADLINE);
+    assert_eq!(
+        t.client.try_fund_bounty(&funder, &bounty_id, &100),
+        Err(Ok(Error::ClaimWindowClosed))
+    );
+    assert_eq!(t.client.get_bounty(&bounty_id).unwrap().amount, AMOUNT);
+}
+
+#[test]
+fn test_deposit_to_pool_rejects_disallowed_token() {
+    let t = setup_with_token_allowlist(false);
+    t.client.set_pool_address(&t.creator);
+
+    assert_eq!(
+        t.client
+            .try_deposit_to_pool(&t.creator, &t.token.address, &100),
+        Err(Ok(Error::TokenNotAllowed))
+    );
+    assert_eq!(t.client.get_pool_balance(&t.token.address), 0);
+}
+
+#[test]
+fn test_fund_bounty_caps_number_of_funders() {
+    let t = setup();
+    let bounty_id = t.create();
+
+    // The creator already counts as the first funder.
+    for _ in 1..MAX_FUNDERS_PER_BOUNTY {
+        let funder = Address::generate(&t.env);
+        StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &100);
+        t.client.fund_bounty(&funder, &bounty_id, &10);
+    }
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().funders.len(),
+        MAX_FUNDERS_PER_BOUNTY
+    );
+
+    let one_more = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&one_more, &100);
+    assert_eq!(
+        t.client.try_fund_bounty(&one_more, &bounty_id, &10),
+        Err(Ok(Error::TooManyFunders))
+    );
+}
+
+// ------------------------------------------- re-claim after withdraw (#619)
+
+#[test]
+fn test_claimant_can_reclaim_after_withdraw() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (claimant, first) = t.claim(bounty_id);
+
+    t.client.withdraw_claim(&claimant, &bounty_id, &first);
+    assert_eq!(
+        t.client.get_claim(&bounty_id, &first).unwrap().status,
+        ClaimStatus::Withdrawn
+    );
+
+    let second = t
+        .client
+        .submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-789"));
+    assert_ne!(second, first);
+    assert_eq!(
+        t.client.get_claim(&bounty_id, &second).unwrap().status,
+        ClaimStatus::Pending
+    );
+    assert_eq!(t.client.get_claim_id(&bounty_id, &claimant), Some(second));
+}
+
+#[test]
+fn test_duplicate_claim_still_rejected_for_pending_status() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (claimant, _) = t.claim(bounty_id);
+
+    assert_eq!(
+        t.client
+            .try_submit_claim(&bounty_id, &claimant, &t.s("again")),
+        Err(Ok(Error::DuplicateClaim))
+    );
+}
+
+#[test]
+fn test_submit_withdraw_cycles_still_hit_claim_cap() {
+    let t = setup();
+    let bounty_id = t.create();
+    let claimant = Address::generate(&t.env);
+
+    for _ in 0..MAX_CLAIMS_PER_BOUNTY {
+        let claim_id = t
+            .client
+            .submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-456"));
+        t.client.withdraw_claim(&claimant, &bounty_id, &claim_id);
+    }
+
+    assert_eq!(
+        t.client
+            .try_submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-456")),
+        Err(Ok(Error::TooManyClaims))
+    );
 }
