@@ -49,6 +49,12 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Closes:** #407, #408, #409, #410
 - **Status:** Merged.
 
+### Contract — Property tests for `release_split` rounding — #393
+
+- **What:** Added a `proptest` property test (`split_payouts_always_sum_to_bounty_amount`) in `contracts/deprader_router/src/test.rs` that runs 1,000 cases over random bounty amounts and random basis-point share lists summing to 10_000, asserting the payouts always sum to the bounty amount and the contract retains no funds. Added `proptest` as a dev-dependency of the router crate.
+- **By:** knytcomics-ui
+- **Closes:** #393
+
 ### CI — OpenSSF Scorecard workflow — #427
 
 - **What:** Adds [`.github/workflows/scorecard.yml`](.github/workflows/scorecard.yml),
@@ -2288,6 +2294,60 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
   in `client/`.
 - **Closes:** #422
+
+### Contract — Approvals from removed reviewers no longer count — #615
+
+- **What:** `release` in `contracts/deprader_router/src/lib.rs` now counts
+  only approvals from the admin and the bounty's current reviewers, so an
+  approval cast by a reviewer who was later removed with `remove_reviewer`
+  no longer contributes to `approvals_required`.
+- **Tests:** `contracts/deprader_router/src/test.rs` approves a claim,
+  removes the reviewer, and asserts `release` fails until another reviewer
+  approves.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #615
+- **Status:** In review.
+
+### Contract — Missing checks in `fund_bounty` and `deposit_to_pool` — #617
+
+- **What:** `fund_bounty` and `deposit_to_pool` in
+  `contracts/deprader_router/src/lib.rs` now reject calls while the contract
+  is paused. `fund_bounty` also rejects funding after the bounty's deadline
+  and caps the number of funders per bounty. `deposit_to_pool` rejects
+  tokens that aren't on the allowlist.
+- **Tests:** `contracts/deprader_router/src/test.rs` has one test for each
+  rejected case: paused `fund_bounty`, paused `deposit_to_pool`, funding
+  after the deadline, a disallowed pool token, and exceeding the funder cap.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #617
+- **Status:** In review.
+
+### Contract — Re-claim after withdrawing — #619
+
+- **What:** `submit_claim` in `contracts/deprader_router/src/lib.rs` now
+  allows a new claim when the claimant's previous claim on the bounty is
+  `Withdrawn`; duplicates in any other status are still rejected with
+  `DuplicateClaim`. The per-bounty claim cap still counts withdrawn claims,
+  so repeated submit and withdraw cannot bypass it.
+- **Tests:** `contracts/deprader_router/src/test.rs` covers re-claiming
+  after a withdrawal, duplicate rejection for other statuses, and the claim
+  cap holding under repeated submit and withdraw.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #619
+- **Status:** In review.
+
+### Client — Sync the lockfile and run the tests in CI — #623
+
+- **What:** Regenerated `client/package-lock.json` so `npm ci` works in
+  `client/`, and added `npm test` to the `client` job in
+  `.github/workflows/ci.yml`, which now runs lint, typecheck, test and build.
+- **Verified:** `npm ci` and `npm test` pass in `client/`; the CI job runs
+  green on the PR.
+- **Closes:** #623
+- **Status:** In review.
 
 ### CI — Weekly mutation testing report with `cargo-mutants` — #436
 
