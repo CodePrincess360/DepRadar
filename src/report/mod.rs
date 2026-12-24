@@ -6,6 +6,7 @@
 //! signal fired.
 //!
 //! - [`sarif`] — SARIF 2.1.0, for GitHub code scanning
+//! - [`gitlab`] — GitLab Code Quality JSON, for GitLab merge requests
 //! - [`text`] — terminal output with color-coded severity labels
 //! - [`markdown`] — Markdown format for GitHub issues and PR comments
 
@@ -20,6 +21,8 @@ use crate::cve::severity::assess;
 use crate::model::{Finding, FindingKind};
 
 pub mod badge;
+pub mod gitlab;
+pub mod html;
 pub mod markdown;
 pub mod sarif;
 pub mod text;

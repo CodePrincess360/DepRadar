@@ -132,6 +132,8 @@ pub struct Claim {
     pub proof_ref: String,
     pub submitted_at: u64,
     pub status: ClaimStatus,
+    /// Optional SHA-256 digest of the evidence backing this claim.
+    pub evidence_hash: Option<soroban_sdk::BytesN<32>>,
     /// Ledger timestamp the claim was rejected at, if it was rejected.
     pub rejected_at: Option<u64>,
 }
@@ -160,6 +162,10 @@ enum DataKey {
     PoolAddress,
     /// Pool balance per token, tracked so bounties can be opened from it.
     PoolBalance(Address),
+    /// Number of payouts released to a claimant.
+    Reputation(Address),
+    /// Total amount paid out to a claimant, per token.
+    TotalPayout(Address, Address),
     /// Admin-configured review window, in seconds after a bounty's deadline.
     ReviewWindowSecs,
     /// Admin-configured cap on claims per bounty.
@@ -278,11 +284,17 @@ impl DepRaderRouter {
             .ok_or(Error::NoPendingAdmin)?;
         pending.require_auth();
 
+        let previous: Option<Address> = env.storage().instance().get(&DataKey::Admin);
         env.storage().instance().set(&DataKey::Admin, &pending);
         env.storage().instance().remove(&DataKey::PendingAdmin);
         bump_instance(&env);
 
-        env.events().publish((symbol_short!("admin_set"),), pending);
+        env.events().publish(
+            (symbol_short!("admin_set"),),
+            (previous, pending.clone()),
+        );
+        env.events()
+            .publish((symbol_short!("admin_rot"),), (previous, pending));
         Ok(())
     }
 
@@ -960,6 +972,7 @@ impl DepRaderRouter {
         bounty_id: u64,
         claimant: Address,
         proof_ref: String,
+        evidence_hash: Option<soroban_sdk::BytesN<32>>,
     ) -> Result<u32, Error> {
         claimant.require_auth();
 
@@ -995,6 +1008,7 @@ impl DepRaderRouter {
             proof_ref,
             submitted_at: now,
             status: ClaimStatus::Pending,
+            evidence_hash,
             rejected_at: None,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
