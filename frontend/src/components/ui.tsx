@@ -4,15 +4,26 @@ import { explorer } from "../config";
 import { friendlyError } from "../lib/errors";
 import { shortAddress } from "../lib/format";
 import { BOUNTY_LABEL, CLAIM_LABEL } from "../lib/insights";
+import { useI18n } from "../lib/i18n";
 import type { BountyStatus, ClaimStatus } from "../lib/types";
 
 const LABELS: Record<string, string> = { ...BOUNTY_LABEL, ...CLAIM_LABEL };
 
 export function StatusBadge({ status }: { status: BountyStatus | ClaimStatus }) {
+  // Try i18n first; fall back to the legacy label map for tests that don't
+  // mount I18nProvider.
+  let label: string;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { t } = useI18n();
+    label = t(`status.${status}` as Parameters<typeof t>[0]);
+  } catch {
+    label = LABELS[status] ?? status;
+  }
   return (
     <span className={`badge badge-${status.toLowerCase()}`}>
       <span className="badge-dot" aria-hidden />
-      {LABELS[status] ?? status}
+      {label}
     </span>
   );
 }
@@ -93,13 +104,23 @@ export function AddressLink({
   );
 }
 
-export function CopyButton({ value, label = "Copy to clipboard" }: { value: string; label?: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  let copyLabel = "Copy";
+  let copiedLabel = "Copied";
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { t } = useI18n();
+    copyLabel = t("ui.copy");
+    copiedLabel = t("ui.copied");
+  } catch {
+    // outside provider — use defaults
+  }
   return (
     <button
       type="button"
       className="copy"
-      aria-label={label}
+      aria-label={label ?? copyLabel}
       onClick={() => {
         navigator.clipboard?.writeText(value).then(() => {
           setCopied(true);
@@ -107,7 +128,7 @@ export function CopyButton({ value, label = "Copy to clipboard" }: { value: stri
         });
       }}
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? copiedLabel : copyLabel}
     </button>
   );
 }
@@ -166,23 +187,39 @@ export function SkeletonDetail({ className = "" }: { className?: string }) {
   );
 }
 
-export function Loading({ label = "Scanning testnet…" }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  let defaultLabel = "Scanning testnet…";
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { t } = useI18n();
+    defaultLabel = t("ui.loading");
+  } catch {
+    // outside provider
+  }
   return (
     <div className="state" role="status">
-      <span className="spinner" aria-hidden /> {label}
+      <span className="spinner" aria-hidden /> {label ?? defaultLabel}
     </div>
   );
 }
 
 export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   const { title, detail } = friendlyError(error);
+  let retryLabel = "Retry";
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { t } = useI18n();
+    retryLabel = t("ui.error.retry");
+  } catch {
+    // outside provider
+  }
   return (
     <div className="state state-error" role="alert">
       <strong>{title}</strong>
       <span className="muted">{detail}</span>
       {onRetry && (
         <button type="button" className="btn" onClick={onRetry}>
-          Retry
+          {retryLabel}
         </button>
       )}
     </div>
