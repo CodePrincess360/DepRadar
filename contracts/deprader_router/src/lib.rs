@@ -51,6 +51,11 @@ pub const MAX_CLAIMS_PER_CLAIMANT: u32 = 200;
 /// once a creator reaches it, further `create_bounty` calls fail with
 /// [`Error::TooManyBounties`].
 pub const MAX_BOUNTIES_PER_CREATOR: u32 = 200;
+/// Upper bound on the number of distinct funders per bounty. The funder list
+/// is a single persistent vector, so this cap keeps it bounded in size; once a
+/// bounty reaches it, further `fund_bounty` calls from new funders fail with
+/// [`Error::TooManyFunders`].
+pub const MAX_FUNDERS_PER_BOUNTY: u32 = 100;
 /// Upper bound (in bytes) for `issue_ref` / `proof_ref`.
 pub const MAX_REF_LEN: u32 = 256;
 /// Upper bound (in bytes) for the optional `package` metadata field.
@@ -132,6 +137,8 @@ pub struct Claim {
     pub proof_ref: String,
     pub submitted_at: u64,
     pub status: ClaimStatus,
+    /// Optional SHA-256 digest of the evidence backing this claim.
+    pub evidence_hash: Option<soroban_sdk::BytesN<32>>,
     /// Ledger timestamp the claim was rejected at, if it was rejected.
     pub rejected_at: Option<u64>,
 }
@@ -160,6 +167,10 @@ enum DataKey {
     PoolAddress,
     /// Pool balance per token, tracked so bounties can be opened from it.
     PoolBalance(Address),
+    /// Number of payouts released to a claimant.
+    Reputation(Address),
+    /// Total amount paid out to a claimant, per token.
+    TotalPayout(Address, Address),
     /// Admin-configured review window, in seconds after a bounty's deadline.
     ReviewWindowSecs,
     /// Admin-configured cap on claims per bounty.
@@ -206,6 +217,7 @@ pub enum Error {
     InvalidApprovalsRequired = 32,
     AlreadyApproved = 33,
     InvalidPlatformFee = 34,
+    TooManyFunders = 35,
 }
 
 #[contract]
@@ -278,11 +290,17 @@ impl DepRaderRouter {
             .ok_or(Error::NoPendingAdmin)?;
         pending.require_auth();
 
+        let previous: Option<Address> = env.storage().instance().get(&DataKey::Admin);
         env.storage().instance().set(&DataKey::Admin, &pending);
         env.storage().instance().remove(&DataKey::PendingAdmin);
         bump_instance(&env);
 
-        env.events().publish((symbol_short!("admin_set"),), pending);
+        env.events().publish(
+            (symbol_short!("admin_set"),),
+            (previous, pending.clone()),
+        );
+        env.events()
+            .publish((symbol_short!("admin_rot"),), (previous, pending));
         Ok(())
     }
 
@@ -489,8 +507,16 @@ impl DepRaderRouter {
     ) -> Result<(), Error> {
         from.require_auth();
 
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
         if amount <= 0 {
             return Err(Error::InvalidAmount);
+        }
+
+        if !Self::is_token_allowed(env.clone(), token.clone()) {
+            return Err(Error::TokenNotAllowed);
         }
 
         let pool: Address = env
@@ -782,6 +808,10 @@ impl DepRaderRouter {
     ) -> Result<(), Error> {
         funder.require_auth();
 
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -790,6 +820,9 @@ impl DepRaderRouter {
         let mut bounty: Bounty = get_persistent(&env, &key).ok_or(Error::BountyNotFound)?;
         if bounty.status != BountyStatus::Open {
             return Err(Error::BountyNotOpen);
+        }
+        if env.ledger().timestamp() >= bounty.deadline {
+            return Err(Error::ClaimWindowClosed);
         }
 
         // Track this contribution for proportional refunds
@@ -803,6 +836,9 @@ impl DepRaderRouter {
             }
         }
         if !found {
+            if bounty.funders.len() >= MAX_FUNDERS_PER_BOUNTY {
+                return Err(Error::TooManyFunders);
+            }
             bounty.funders.push_back((funder.clone(), amount));
         }
 
@@ -960,6 +996,7 @@ impl DepRaderRouter {
         bounty_id: u64,
         claimant: Address,
         proof_ref: String,
+        evidence_hash: Option<soroban_sdk::BytesN<32>>,
     ) -> Result<u32, Error> {
         claimant.require_auth();
 
@@ -982,8 +1019,12 @@ impl DepRaderRouter {
             return Err(Error::ClaimWindowClosed);
         }
         let by_key = DataKey::ClaimBy(bounty_id, claimant.clone());
-        if env.storage().persistent().has(&by_key) {
-            return Err(Error::DuplicateClaim);
+        if let Some(existing_id) = get_persistent::<u32>(&env, &by_key) {
+            let existing: Claim = get_persistent(&env, &DataKey::Claim(bounty_id, existing_id))
+                .ok_or(Error::ClaimNotFound)?;
+            if existing.status != ClaimStatus::Withdrawn {
+                return Err(Error::DuplicateClaim);
+            }
         }
         if bounty.claim_count >= max_claims_per_bounty(&env) {
             return Err(Error::TooManyClaims);
@@ -995,6 +1036,7 @@ impl DepRaderRouter {
             proof_ref,
             submitted_at: now,
             status: ClaimStatus::Pending,
+            evidence_hash,
             rejected_at: None,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
@@ -1154,12 +1196,13 @@ impl DepRaderRouter {
         set_persistent(&env, &approvals_key, &approvals);
 
         let required = Self::get_approvals_required(env.clone());
+        let valid_approvals = count_valid_approvals(&env, &approvals);
         env.events().publish(
             (symbol_short!("approved"), bounty_id),
-            (claim_id, caller.clone(), approvals.len()),
+            (claim_id, caller.clone(), valid_approvals),
         );
 
-        if approvals.len() >= required {
+        if valid_approvals >= required {
             Self::release(env, caller, bounty_id, claim_id)?;
         } else {
             let _ = (bounty, claim);
@@ -1184,7 +1227,7 @@ impl DepRaderRouter {
             let approvals: soroban_sdk::Vec<Address> =
                 get_persistent(&env, &DataKey::Approvals(bounty_id, claim_id))
                     .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
-            if approvals.len() < required {
+            if count_valid_approvals(&env, &approvals) < required {
                 return Err(Error::NotAuthorized);
             }
         }
@@ -1359,6 +1402,27 @@ fn require_admin_or_reviewer(env: &Env, caller: Address) -> Result<Address, Erro
     }
     bump_instance(env);
     Ok(caller)
+}
+
+/// Counts approvals that still count toward `approvals_required`: only the
+/// admin and reviewers currently on the reviewer list are counted, so
+/// approvals from removed reviewers are ignored.
+fn count_valid_approvals(env: &Env, approvals: &soroban_sdk::Vec<Address>) -> u32 {
+    let admin = stored_admin(env).ok();
+    let mut count: u32 = 0;
+    for i in 0..approvals.len() {
+        let approver = approvals.get(i).unwrap();
+        let is_admin = admin.as_ref().is_some_and(|a| *a == approver);
+        let is_reviewer: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Reviewer(approver))
+            .unwrap_or(false);
+        if is_admin || is_reviewer {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Loads a bounty that must be `Open` and one of its claims that must be

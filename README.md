@@ -393,3 +393,15 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-316 -->
 - #316: [repo-scan] Day 28: Fast scanning for large monorepos
+
+<!-- handsoff-issue-609 -->
+- #609: [contract] Contract does not compile: undefined variables in `approve_claim`
+
+<!-- handsoff-issue-610 -->
+- #610: [contract] Contract test suite does not compile
+
+<!-- handsoff-issue-611 -->
+- #611: [contract] `approve_claim` aborts on the final approval
+
+<!-- handsoff-issue-612 -->
+- #612: [contract] `expire_bounty` ignores the configured review window
