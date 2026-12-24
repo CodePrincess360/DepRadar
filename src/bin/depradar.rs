@@ -63,6 +63,11 @@ struct Cli {
     #[arg(long, value_enum, global = true)]
     fail_on: Option<FailOnArg>,
 
+    /// Hide findings below this severity level from output (`scan` only).
+    /// Accepted values: low, medium, high, critical.
+    #[arg(long, value_enum, global = true)]
+    min_severity: Option<SeverityArg>,
+
     /// Suppress progress indicators and non-essential output
     #[arg(long, short = 'q', global = true)]
     quiet: bool,
@@ -136,6 +141,16 @@ enum Command {
         #[arg(long, value_name = "GIT_REF")]
         changed_since: Option<String>,
     },
+    /// Scan two lockfiles and print added, removed and unchanged findings
+    Diff {
+        /// The older lockfile
+        old: PathBuf,
+        /// The newer lockfile
+        new: PathBuf,
+        /// Skip the OSV vulnerability lookup (typosquat checks only)
+        #[arg(long)]
+        offline: bool,
+    },
     /// Show details for a single advisory (summary, severity, affected
     /// ranges, fixed version and references)
     Explain {
@@ -207,6 +222,26 @@ enum FailOnArg {
     Medium,
     High,
     Critical,
+}
+
+/// CLI mirror of [`Severity`] so clap can generate the `--help` values list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum SeverityArg {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl From<SeverityArg> for Severity {
+    fn from(arg: SeverityArg) -> Self {
+        match arg {
+            SeverityArg::Low => Severity::Low,
+            SeverityArg::Medium => Severity::Medium,
+            SeverityArg::High => Severity::High,
+            SeverityArg::Critical => Severity::Critical,
+        }
+    }
 }
 
 impl From<FailOnArg> for FailOn {
@@ -408,6 +443,9 @@ fn main() -> ExitCode {
                     ExitCode::from(2)
                 }
             }
+        }
+        Command::Diff { old, new, offline } => {
+            run_diff(&old, &new, offline, cli.format.unwrap_or(Format::Text))
         }
         Command::Explain { id } => run_explain(&id, cli.format.unwrap_or(Format::Text)),
         Command::Watch {
