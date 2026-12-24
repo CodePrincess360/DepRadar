@@ -1,7 +1,7 @@
 use super::{
     BountyStatus, ClaimStatus, DepRaderRouter, DepRaderRouterClient, Error,
     MAX_BOUNTY_DURATION_SECS, MAX_CLAIMS_PER_BOUNTY, MAX_DRIPS_SHARE_BPS, MAX_ECOSYSTEM_LEN,
-    MAX_PACKAGE_LEN, MAX_REF_LEN, REVIEW_WINDOW_SECS,
+    MAX_FUNDERS_PER_BOUNTY, MAX_PACKAGE_LEN, MAX_REF_LEN, REVIEW_WINDOW_SECS,
 };
 use soroban_sdk::{
     symbol_short,
@@ -128,7 +128,7 @@ impl Setup<'_> {
         let claimant = Address::generate(&self.env);
         let id = self
             .client
-            .submit_claim(&bounty_id, &claimant, &self.s("org/repo#123-pr-456"));
+            .submit_claim(&bounty_id, &claimant, &self.s("org/repo#123-pr-456"), &None);
         (claimant, id)
     }
 
@@ -422,10 +422,29 @@ fn test_submit_claim_records_without_moving_funds() {
     assert_eq!(claim.proof_ref, t.s("org/repo#123-pr-456"));
     assert_eq!(claim.submitted_at, START);
     assert_eq!(claim.status, ClaimStatus::Pending);
+    assert_eq!(claim.evidence_hash, None);
     assert_eq!(t.client.get_claim_id(&bounty_id, &claimant), Some(claim_id));
 
     let bounty = t.client.get_bounty(&bounty_id).unwrap();
     assert_eq!((bounty.claim_count, bounty.pending_claims), (1, 1));
+}
+
+#[test]
+fn test_submit_claim_stores_evidence_hash() {
+    let t = setup();
+    let bounty_id = t.create();
+    let claimant = Address::generate(&t.env);
+    let hash = soroban_sdk::BytesN::from_array(&t.env, &[7; 32]);
+
+    let claim_id = t.client.submit_claim(
+        &bounty_id,
+        &claimant,
+        &t.s("org/repo#123-pr-456"),
+        &Some(hash.clone()),
+    );
+
+    let claim = t.client.get_claim(&bounty_id, &claim_id).unwrap();
+    assert_eq!(claim.evidence_hash, Some(hash));
 }
 
 #[test]
@@ -448,16 +467,17 @@ fn test_submit_claim_rejects_duplicates_and_bad_input() {
 
     assert_eq!(
         t.client
-            .try_submit_claim(&bounty_id, &claimant, &t.s("again")),
+            .try_submit_claim(&bounty_id, &claimant, &t.s("again"), &None),
         Err(Ok(Error::DuplicateClaim))
     );
     let someone = Address::generate(&t.env);
     assert_eq!(
-        t.client.try_submit_claim(&bounty_id, &someone, &t.s("")),
+        t.client
+            .try_submit_claim(&bounty_id, &someone, &t.s(""), &None),
         Err(Ok(Error::InvalidReference))
     );
     assert_eq!(
-        t.client.try_submit_claim(&999, &someone, &t.s("pr")),
+        t.client.try_submit_claim(&999, &someone, &t.s("pr"), &None),
         Err(Ok(Error::BountyNotFound))
     );
     assert!(t.client.get_claim(&999, &0).is_none());
@@ -470,7 +490,12 @@ fn test_creator_cannot_claim_own_bounty() {
 
     assert_eq!(
         t.client
-            .try_submit_claim(&bounty_id, &t.creator, &t.s("org/repo#123-pr-456")),
+            .try_submit_claim(
+                &bounty_id,
+                &t.creator,
+                &t.s("org/repo#123-pr-456"),
+                &None,
+            ),
         Err(Ok(Error::CreatorCannotClaim))
     );
 
@@ -979,6 +1004,85 @@ fn test_release_split_rejects_non_pending_claim() {
         t.client.try_release_split(&t.admin, &bounty_id, &shares),
         Err(Ok(Error::ClaimNotPending))
     );
+}
+
+// ------------------------------------------------- release_split properties
+
+mod release_split_properties {
+    use super::*;
+    use proptest::prelude::*;
+
+    /// Build a share list of `n` positive basis points summing to exactly
+    /// 10_000, so `release_split` accepts it.
+    fn split_bps(n: usize, mut raw: Vec<u32>) -> Vec<u32> {
+        raw.truncate(n);
+        while raw.len() < n {
+            raw.push(1);
+        }
+        let mut bps: Vec<u32> = raw.into_iter().map(|v| v.max(1)).collect();
+        let mut total: u32 = bps.iter().sum();
+        // Normalize down to 10_000 while keeping every share >= 1.
+        while total > 10_000 {
+            let idx = bps
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, v)| **v)
+                .map(|(i, _)| i)
+                .unwrap();
+            let excess = total - 10_000;
+            let take = excess.min(bps[idx] - 1);
+            bps[idx] -= take;
+            total -= take;
+        }
+        // Hand any leftover to the first share.
+        bps[0] += 10_000 - total;
+        bps
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+        #[test]
+        fn split_payouts_always_sum_to_bounty_amount(
+            amount in 1i128..=1_000_000i128,
+            n in 1usize..=8usize,
+            raw in prop::collection::vec(1u32..=10_000u32, 8),
+        ) {
+            let bps = split_bps(n, raw);
+            prop_assert_eq!(bps.iter().sum::<u32>(), 10_000);
+
+            let t = setup();
+            let bounty_id = t.client.create_bounty(
+                &t.creator,
+                &t.s("org/repo#123"),
+                &Some(t.s("rust")),
+                &Some(t.s("serde")),
+                &Some(3),
+                &amount,
+                &t.token.address,
+                &DEADLINE,
+                &0,
+                &None,
+            );
+
+            let mut claimants = Vec::new();
+            let mut shares = soroban_sdk::Vec::new(&t.env);
+            for bps_i in bps.iter() {
+                let (claimant, claim_id) = t.claim(bounty_id);
+                claimants.push(claimant);
+                shares.push_back((claim_id, *bps_i));
+            }
+
+            t.client.release_split(&t.admin, &bounty_id, &shares);
+
+            let mut paid: i128 = 0;
+            for claimant in claimants.iter() {
+                paid += t.token.balance(claimant);
+            }
+            prop_assert_eq!(paid, amount);
+            prop_assert_eq!(t.token.balance(&t.client.address), 0);
+        }
+    }
 }
 
 // --------------------------------------------------------- drips share
@@ -1532,4 +1636,181 @@ fn confirmed_report_proof_is_persisted_only_for_successful_bounties() {
         Err(Ok(Error::InvalidAmount)),
     );
     assert_eq!(t.client.bounty_proof(&(id + 1)), None);
+}
+
+// ------------------------------------------------- approvals (#615)
+
+#[test]
+fn test_removed_reviewer_approval_no_longer_counts() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (_, claim_id) = t.claim(bounty_id);
+
+    let reviewer = Address::generate(&t.env);
+    t.add_reviewer(&reviewer);
+    t.client.approve_claim(&reviewer, &bounty_id, &claim_id);
+
+    // The reviewer is removed after approving; their approval must stop
+    // counting towards the required approvals.
+    t.client.remove_reviewer(&reviewer);
+
+    assert_eq!(
+        t.client.try_release(&t.admin, &bounty_id, &claim_id),
+        Err(Ok(Error::InsufficientApprovals))
+    );
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().status,
+        BountyStatus::Open
+    );
+
+    // A current reviewer's approval unblocks the release.
+    let other = Address::generate(&t.env);
+    t.add_reviewer(&other);
+    t.client.approve_claim(&other, &bounty_id, &claim_id);
+    t.client.release(&t.admin, &bounty_id, &claim_id);
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().status,
+        BountyStatus::Released
+    );
+}
+
+// ------------------------------------------------- missing checks (#617)
+
+#[test]
+fn test_fund_bounty_rejected_while_paused() {
+    let t = setup();
+    let bounty_id = t.create();
+    let funder = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &500);
+
+    t.client.set_paused(&true);
+    assert_eq!(
+        t.client.try_fund_bounty(&funder, &bounty_id, &100),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(t.client.get_bounty(&bounty_id).unwrap().amount, AMOUNT);
+}
+
+#[test]
+fn test_deposit_to_pool_rejected_while_paused() {
+    let t = setup();
+    t.client.set_pool_address(&t.creator);
+
+    t.client.set_paused(&true);
+    assert_eq!(
+        t.client
+            .try_deposit_to_pool(&t.creator, &t.token.address, &100),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(t.client.get_pool_balance(&t.token.address), 0);
+}
+
+#[test]
+fn test_fund_bounty_rejected_after_deadline() {
+    let t = setup();
+    let bounty_id = t.create();
+    let funder = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &500);
+
+    t.env.ledger().set_timestamp(DEADLINE);
+    assert_eq!(
+        t.client.try_fund_bounty(&funder, &bounty_id, &100),
+        Err(Ok(Error::ClaimWindowClosed))
+    );
+    assert_eq!(t.client.get_bounty(&bounty_id).unwrap().amount, AMOUNT);
+}
+
+#[test]
+fn test_deposit_to_pool_rejects_disallowed_token() {
+    let t = setup_with_token_allowlist(false);
+    t.client.set_pool_address(&t.creator);
+
+    assert_eq!(
+        t.client
+            .try_deposit_to_pool(&t.creator, &t.token.address, &100),
+        Err(Ok(Error::TokenNotAllowed))
+    );
+    assert_eq!(t.client.get_pool_balance(&t.token.address), 0);
+}
+
+#[test]
+fn test_fund_bounty_caps_number_of_funders() {
+    let t = setup();
+    let bounty_id = t.create();
+
+    // The creator already counts as the first funder.
+    for _ in 1..MAX_FUNDERS_PER_BOUNTY {
+        let funder = Address::generate(&t.env);
+        StellarAssetClient::new(&t.env, &t.token.address).mint(&funder, &100);
+        t.client.fund_bounty(&funder, &bounty_id, &10);
+    }
+    assert_eq!(
+        t.client.get_bounty(&bounty_id).unwrap().funders.len(),
+        MAX_FUNDERS_PER_BOUNTY
+    );
+
+    let one_more = Address::generate(&t.env);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&one_more, &100);
+    assert_eq!(
+        t.client.try_fund_bounty(&one_more, &bounty_id, &10),
+        Err(Ok(Error::TooManyFunders))
+    );
+}
+
+// ------------------------------------------- re-claim after withdraw (#619)
+
+#[test]
+fn test_claimant_can_reclaim_after_withdraw() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (claimant, first) = t.claim(bounty_id);
+
+    t.client.withdraw_claim(&claimant, &bounty_id, &first);
+    assert_eq!(
+        t.client.get_claim(&bounty_id, &first).unwrap().status,
+        ClaimStatus::Withdrawn
+    );
+
+    let second = t
+        .client
+        .submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-789"));
+    assert_ne!(second, first);
+    assert_eq!(
+        t.client.get_claim(&bounty_id, &second).unwrap().status,
+        ClaimStatus::Pending
+    );
+    assert_eq!(t.client.get_claim_id(&bounty_id, &claimant), Some(second));
+}
+
+#[test]
+fn test_duplicate_claim_still_rejected_for_pending_status() {
+    let t = setup();
+    let bounty_id = t.create();
+    let (claimant, _) = t.claim(bounty_id);
+
+    assert_eq!(
+        t.client
+            .try_submit_claim(&bounty_id, &claimant, &t.s("again")),
+        Err(Ok(Error::DuplicateClaim))
+    );
+}
+
+#[test]
+fn test_submit_withdraw_cycles_still_hit_claim_cap() {
+    let t = setup();
+    let bounty_id = t.create();
+    let claimant = Address::generate(&t.env);
+
+    for _ in 0..MAX_CLAIMS_PER_BOUNTY {
+        let claim_id = t
+            .client
+            .submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-456"));
+        t.client.withdraw_claim(&claimant, &bounty_id, &claim_id);
+    }
+
+    assert_eq!(
+        t.client
+            .try_submit_claim(&bounty_id, &claimant, &t.s("org/repo#123-pr-456")),
+        Err(Ok(Error::TooManyClaims))
+    );
 }
