@@ -47,9 +47,27 @@ jobs:
             # No report has cleared publication yet.
             target/debug/depradar repo-badge "$report" --public > "$badge"
           fi
+      - name: Install mdBook
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C /usr/local/bin
+          mdbook --version
+      - name: Build docs site
+        working-directory: .
+        run: mdbook build docs
+      - name: Assemble Pages artifact
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          cp -r frontend/dist/. site/
+          mkdir -p site/docs
+          cp -r docs/book/. site/docs/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: frontend/dist
+          path: site
 
   deploy:
     needs: build

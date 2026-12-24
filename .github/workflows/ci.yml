@@ -189,7 +189,7 @@ jobs:
       - run: bash tests/nightly_repo_sweep.sh
 
   client:
-    name: client (lint, typecheck, test)
+    name: client (lint, typecheck, test, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -206,6 +206,8 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Test
+        run: npm test
       - run: npm run build
 
   frontend:
