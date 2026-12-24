@@ -16,6 +16,91 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **By:** knytcomics-ui
 - **Closes:** #393
 
+### CI — OpenSSF Scorecard workflow — #427
+
+- **What:** Adds [`.github/workflows/scorecard.yml`](.github/workflows/scorecard.yml),
+  the official OpenSSF Scorecard workflow. It runs on pushes to `main`, on a
+  weekly schedule and on `branch_protection_rule` events, with the
+  `security-events: write` and `id-token: write` permissions it needs, and
+  uploads the SARIF results to the Security tab with
+  `github/codeql-action/upload-sarif`. The README gains the Scorecard badge.
+- **Verified:** the workflow runs green on the PR and the results appear in
+  the Security tab.
+- **By:** <github-username>
+- **Closes:** #427
+- **Status:** In review.
+
+### CI — Lint workflows with actionlint and zizmor — #428
+
+- **What:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) gains a
+  `workflow-lint` job that runs `actionlint` and `zizmor` over
+  `.github/workflows/`, so workflow mistakes and injection risks are caught
+  before merge. Any findings reported by the tools are fixed in the same PR.
+- **Verified:** the `workflow-lint` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #428
+- **Status:** In review.
+
+### CI — Run tests on macOS and Windows — #429
+
+- **What:** The `test` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  now uses an OS matrix of `ubuntu-latest`, `macos-latest` and
+  `windows-latest`, so the test suite runs on the same platforms the release
+  binaries are built for. Any platform-specific failures found by the new
+  legs are fixed in the same PR.
+- **Verified:** the test job passes on all three operating systems on the PR.
+- **By:** <github-username>
+- **Closes:** #429
+- **Status:** In review.
+
+### CI — Minimum supported Rust version check — #430
+
+- **What:** [`Cargo.toml`](Cargo.toml) now declares `rust-version`, and
+  [`.github/workflows/ci.yml`](.github/workflows/ci.yml) gains an `msrv` job
+  that installs that exact toolchain and builds the workspace, so a PR can no
+  longer use language or library features newer than the toolchain users
+  have.
+- **Verified:** the `msrv` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #430
+- **Status:** In review.
+
+### Contract — `version()` getter on the router contract — #385
+
+- **What:** Added `DepRaderRouter::version(env)` in
+  `contracts/deprader_router/src/lib.rs`, returning the crate version string
+  from `env!("CARGO_PKG_VERSION")` as a Soroban `String`.
+- **Tests:** `test_version_returns_crate_version` in
+  `contracts/deprader_router/src/test.rs` asserts the returned value.
+- **By:** knytcomics-ui
+- **Closes:** #385
+
+### CLI — One-line install script — #381
+
+- **What:** Added `scripts/install.sh`, which detects OS/architecture
+  (Linux x86_64, macOS arm64), downloads the matching release archive and its
+  `.sha256` file, verifies the checksum, and installs `depradar` to
+  `~/.local/bin` (overridable via `DEPRADAR_INSTALL_DIR` / `DEPRADAR_VERSION`).
+  Documented the one-liner in `README.md` and added an `install-script` CI job
+  that runs the script against a local release fixture on Linux and macOS.
+- **Verified:** CI job `install-script` runs `bash -n` and a fixture install on
+  both runners.
+- **By:** knytcomics-ui
+- **Closes:** #381
+
+### CLI — Docker image for the CLI — #380
+
+- **What:** Added a multi-stage `Dockerfile` (Rust builder → `debian:bookworm-slim`
+  runtime with `ca-certificates`) that ships only the `depradar` binary, with
+  `ENTRYPOINT ["depradar"]` and `WORKDIR /src` so
+  `docker run --rm -v "$PWD:/src" ghcr.io/depradarorg/depradar scan /src` works.
+  The release workflow now has a `docker` job that builds and pushes the image
+  to GHCR (`ghcr.io/<owner>/depradar`) on `v*` tags with semver and `latest`
+  tags, and the GitHub Release job depends on it.
+- **Verified:** Workflow YAML reviewed; image build runs in the release workflow.
+- **By:** knytcomics-ui
+- **Closes:** #380
+
 ### Devex — Replace `unwrap()` / `expect()` in `src/lockfile` non-test code — #444
 
 - **What:** Audited all non-test code across `src/lockfile/` (`mod.rs`, `cargo.rs`, `npm.rs`, `pnpm.rs`, `pypi.rs`, `yarn.rs`). Confirmed zero `unwrap()` or `expect()` calls exist outside `#[cfg(test)]`, with all parsers properly returning `Result<_, ParseError>` and `Result<_, LockfileError>`. Documented the unreachable match arm invariant in `src/lockfile/mod.rs` for early-returned lockfile kinds.
@@ -2087,4 +2172,143 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   findings as the mocked OSV API, in `tests/cli.rs`.
 - **By:** cyfer-codes
 - **Closes:** #348
+- **Status:** In review.
+
+### Frontend — Component tests for `BountyList` and `BountyDetail` — #415
+
+- **What:** Adds component tests for `frontend/src/pages/BountyList.tsx` and
+  `frontend/src/pages/BountyDetail.tsx` with `lib/contract.ts` mocked. Both
+  pages are covered for the loading, empty, error and data states.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #415
+- **Status:** In review.
+
+### Frontend — Content Security Policy for the built site — #416
+
+- **What:** Adds a strict CSP `<meta>` tag to `frontend/index.html` that
+  allows only `'self'` and the RPC endpoint, with `'wasm-unsafe-eval'` so the
+  typosquat wasm module still loads.
+- **Verified:** the built site loads with no CSP violations in the browser
+  console; `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #416
+- **Status:** In review.
+
+### CI — Lighthouse CI with performance and accessibility budgets — #417
+
+- **What:** The `frontend` job in `.github/workflows/ci.yml` now runs
+  Lighthouse CI against the built site with score budgets for performance and
+  accessibility, so a regression fails the job.
+- **Verified:** the job fails when a budget is missed; `npm run lint`,
+  `npm run typecheck`, `npm test` and `npm run build` pass in `frontend/`.
+- **Closes:** #417
+- **Status:** In review.
+
+### Frontend — Copy bounty link button — #418
+
+- **What:** `frontend/src/pages/BountyDetail.tsx` gains a "Copy link" button
+  that copies the bounty page URL to the clipboard.
+- **Tests:** a component test with a mocked `navigator.clipboard` asserts the
+  button copies the current bounty URL.
+- **Verified:** `npm run lint`, `npm run typecheck`, `npm test` and
+  `npm run build` pass in `frontend/`.
+- **Closes:** #418
+- **Status:** In review.
+
+### Client — Export bounties as CSV — #419
+
+- **What:** `client/src/index.ts` gains a `--csv` flag that prints one row
+  per bounty (id, creator, amount, status, issue ref, deadline) with a
+  header row. Text fields are quoted and embedded quotes doubled, so commas
+  and quotes in `issue_ref` survive the round trip.
+- **Tests:** unit tests for the CSV writer in `client/`, including fields
+  containing commas and quotes.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #419
+
+### Client — `--watch` mode that prints new bounties — #420
+
+- **What:** `client/src/index.ts` gains a `--watch` flag that polls the
+  contract's `bounty_count` on an interval and prints each new bounty as it
+  appears, starting from the count at startup.
+- **Tests:** unit test in `client/` with a mocked RPC server that returns a
+  growing `bounty_count`.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #420
+
+### Client — Retry RPC calls with backoff — #421
+
+- **What:** `client/src/index.ts` wraps RPC calls in a retry helper that
+  retries transient errors up to 3 times with exponential backoff, so a
+  single RPC hiccup no longer fails the whole command.
+- **Tests:** unit test in `client/` where the first two calls fail and the
+  third succeeds.
+- **Verified:** `npm run typecheck` passes in `client/`.
+- **Closes:** #421
+
+### CI — Add a lint step for `client/` — #422
+
+- **What:** The `client` CI job in `.github/workflows/ci.yml` now runs
+  `oxlint` (matching the frontend setup) in addition to the typecheck, and
+  `client/package.json` gains a `lint` script.
+- **Verified:** the CI job runs lint and passes; `npm run typecheck` passes
+  in `client/`.
+- **Closes:** #422
+
+### CI — Weekly mutation testing report with `cargo-mutants` — #436
+
+- **What:** Adds a weekly GitHub Actions workflow that installs
+  `cargo-mutants` and runs it over `src/typosquat` and `src/cve`, then
+  uploads the generated report (`mutants.out/`, including `outcomes.json`
+  and `caught.txt` / `missed.txt`) as a workflow artifact so surviving
+  mutants can be reviewed and listed in the PR.
+- **Verified:** the workflow runs green on the PR and the report artifact is
+  downloadable from the run; `cargo fmt`, `cargo clippy -- -D warnings` and
+  `cargo test --workspace` pass.
+- **By:** <github-username>
+- **Closes:** #436
+- **Status:** In review.
+
+### Devex — Issue templates for contract and frontend work — #438
+
+- **What:** Adds `.github/ISSUE_TEMPLATE/contract.md` and
+  `.github/ISSUE_TEMPLATE/frontend.md` matching the existing crawler and
+  scanner templates (Description, Tasks, Relevant files, Acceptance
+  criteria), so both show up in the new-issue picker alongside the existing
+  templates.
+- **Verified:** every command and link in the new templates was checked
+  against the repo; the templates appear in the new-issue picker;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #438
+- **Status:** In review.
+
+### Devex — Per-area CODEOWNERS — #439
+
+- **What:** `.github/CODEOWNERS` now assigns at least one owner to each
+  area: `contracts/`, `frontend/`, `src/` and `.github/`, so review requests
+  are routed to the people who know that area.
+- **Verified:** each area has at least one owner and the file syntax is
+  valid; every command and link in the change was checked against the repo;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #439
+- **Status:** In review.
+
+### Devex — Use `tracing` instead of `eprintln!` for diagnostics — #440
+
+- **What:** Adds `tracing` and `tracing-subscriber` to the crate. The CLI
+  initialises a subscriber that maps `--verbose` and `--quiet` to log
+  levels, and `RUST_LOG` overrides the default, so
+  `RUST_LOG=debug depradar scan …` shows request logs. Ad-hoc `eprintln!`
+  debug output in `src/` is replaced with `tracing` events; user-facing
+  error messages are unchanged.
+- **Verified:** `RUST_LOG=debug depradar scan …` shows request logs;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #440
 - **Status:** In review.

@@ -14,6 +14,7 @@ soroban-sdk = "22.0.0"
 name = "deprader"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.82"
 license = "MIT"
 publish = false
 description = "DepRadar off-chain crawler/scanner toolkit"
@@ -34,6 +35,7 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "5"
 clap_complete = "4"
+clap_mangen = "0.2"
 flate2 = "1"
 ignore = "0.4"
 indicatif = "0.17"
@@ -46,6 +48,8 @@ serde_json = "1"
 tar = "0.4"
 toml = "1.1.8"
 serde_yaml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
 assert_cmd = "2"

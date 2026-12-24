@@ -1,9 +1,8 @@
 import { lazy, Suspense } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
-import { Empty, Loading } from "./components/ui";
+import { Loading } from "./components/ui";
 import { WalletProvider } from "./wallet/WalletContext";
 
 // Pages are lazy so the shell renders immediately and the Stellar SDK (pulled
@@ -14,6 +13,7 @@ const BountyDetail = lazy(() => import("./pages/BountyDetail").then((m) => ({ de
 const BountyList = lazy(() => import("./pages/BountyList").then((m) => ({ default: m.BountyList })));
 const Leaderboard = lazy(() => import("./pages/Leaderboard").then((m) => ({ default: m.Leaderboard })));
 const NewBounty = lazy(() => import("./pages/NewBounty").then((m) => ({ default: m.NewBounty })));
+const NotFound = lazy(() => import("./pages/NotFound").then((m) => ({ default: m.NotFound })));
 const Report = lazy(() => import("./pages/Report").then((m) => ({ default: m.Report })));
 const RepoScanReport = lazy(() =>
   import("./pages/RepoScanReport").then((m) => ({ default: m.RepoScanReport })),
@@ -21,7 +21,6 @@ const RepoScanReport = lazy(() =>
 
 /** Hash routing so the build works on any static host with no rewrite rules. */
 export default function App() {
-  const { t } = useTranslation();
   return (
     <ErrorBoundary>
       <WalletProvider>
@@ -37,7 +36,7 @@ export default function App() {
                 <Route path="repo-scan" element={<RepoScanReport />} />
                 <Route path="address/:id" element={<Address />} />
                 <Route path="about" element={<About />} />
-                <Route path="*" element={<Empty>{t("app.notFound")}</Empty>} />
+                <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
           </Suspense>

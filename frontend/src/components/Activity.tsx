@@ -45,11 +45,21 @@ export function Activity() {
       {items && items.length > 0 && (
         <ol className="activity-list">
           {items.map((item) => (
-            <li key={item.id}>
-              <a href={explorer.tx(item.txHash)} target="_blank" rel="noreferrer">
+            <li key={item.id} className="activity-item">
+              <a
+                className="activity-link"
+                href={explorer.tx(item.txHash)}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {item.text}
               </a>
-              {item.at && <span className="muted"> · {relativeTime(Date.parse(item.at) / 1000)}</span>}
+              {item.at && (
+                <span className="muted activity-time">
+                  {" "}
+                  · {relativeTime(Date.parse(item.at) / 1000)}
+                </span>
+              )}
             </li>
           ))}
         </ol>

@@ -10,14 +10,39 @@ Default contract ID: `CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ`
 
 ## Usage
 
+### Via npm (no clone required)
+
+The client is published as an npm CLI package, so you can run it directly
+with `npx`:
+
+```bash
+npx @depradar/client                      # defaults to bounty-id 1
+npx @depradar/client --bounty-id 2
+npx @depradar/client --all                # every bounty, 1..bounty_count()
+npx @depradar/client --json               # single JSON document instead of text
+npx @depradar/client --all --json         # every bounty as one JSON document
+```
+
+The package exposes a `depradar-client` bin, so once installed globally
+(`npm install -g @depradar/client`) you can also invoke it as
+`depradar-client --all`.
+
+### From a local checkout
+
 ```bash
 npm install
+npm run build                  # compile TypeScript to dist/ (required for the bin)
 npm start                      # defaults to bounty-id 1
 npm start -- --bounty-id 2
 npm start -- --all             # every bounty, 1..bounty_count()
 npm start -- --json            # single JSON document instead of text
 npm start -- --all --json      # every bounty as one JSON document
 ```
+
+`npm run build` compiles `src/` into `dist/`; the `bin` entry points at the
+compiled output, so run the build before invoking the CLI directly. To verify
+the published artifact, run `npm pack` and install the resulting tarball on a
+clean machine — it runs without any extra setup.
 
 Bounty `1` is real on-chain data: the `create_bounty` -> `submit_claim`
 (x2) -> `reject_claim` -> `release` cycle recorded in
@@ -106,20 +131,22 @@ default applies.
 
 ```bash
 # Override both via flags
-npm start -- --contract <CONTRACT_ID> --rpc <RPC_URL>
+npx @depradar/client --contract <CONTRACT_ID> --rpc <RPC_URL>
 
 # Override via environment variables
-DEPRADAR_CONTRACT_ID=<CONTRACT_ID> DEPRADAR_RPC_URL=<RPC_URL> npm start
+DEPRADAR_CONTRACT_ID=<CONTRACT_ID> DEPRADAR_RPC_URL=<RPC_URL> npx @depradar/client
 
 # Flags take precedence over environment variables
-DEPRADAR_CONTRACT_ID=<IGNORED_ID> npm start -- --contract <CONTRACT_ID>
+DEPRADAR_CONTRACT_ID=<IGNORED_ID> npx @depradar/client --contract <CONTRACT_ID>
 
 # Combine with other options
-npm start -- --bounty-id 2 --contract <CONTRACT_ID> --rpc <RPC_URL>
+npx @depradar/client --bounty-id 2 --contract <CONTRACT_ID> --rpc <RPC_URL>
 
 # Every bounty, as JSON, against a custom deployment
-npm start -- --all --json --contract <CONTRACT_ID> --rpc <RPC_URL>
+npx @depradar/client --all --json --contract <CONTRACT_ID> --rpc <RPC_URL>
 ```
+
+The same flags work with `npm start --` from a local checkout.
 
 ## Testing
 
@@ -141,4 +168,5 @@ exported functions so they can be tested without hitting the network:
   including the `(no bounty with this ID)` line for unknown IDs.
 
 To read the report hash on a router with proof support, use
-`npm start -- --bounty-id 1 --contract "$ROUTER" --proof`.
+`npx @depradar/client --bounty-id 1 --contract "$ROUTER" --proof`
+(or `npm start -- --bounty-id 1 --contract "$ROUTER" --proof` from a checkout).

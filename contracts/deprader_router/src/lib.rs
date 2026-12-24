@@ -32,14 +32,25 @@ const PERSISTENT_TTL_EXTEND_TO: u32 = 90 * DAY_IN_LEDGERS;
 pub const REVIEW_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 /// Longest a bounty may stay open for claims.
 pub const MAX_BOUNTY_DURATION_SECS: u64 = 365 * 24 * 60 * 60;
-/// Upper bound on claims per bounty, so one bounty can't be spammed into
-/// unbounded storage.
+/// Default upper bound on claims per bounty, so one bounty can't be spammed
+/// into unbounded storage. The admin may override it via
+/// [`DepRaderRouter::set_max_claims_per_bounty`] within
+/// [`MIN_CLAIMS_PER_BOUNTY`]..=[`MAX_CLAIMS_PER_BOUNTY_LIMIT`].
 pub const MAX_CLAIMS_PER_BOUNTY: u32 = 50;
+/// Lower bound accepted by [`DepRaderRouter::set_max_claims_per_bounty`].
+pub const MIN_CLAIMS_PER_BOUNTY: u32 = 1;
+/// Upper bound accepted by [`DepRaderRouter::set_max_claims_per_bounty`].
+pub const MAX_CLAIMS_PER_BOUNTY_LIMIT: u32 = 200;
 /// Upper bound on the number of claims indexed per claimant. The per-claimant
 /// index is a single persistent vector, so this cap keeps it bounded in size;
 /// once a claimant reaches it, further `submit_claim` calls fail with
 /// [`Error::TooManyClaims`].
 pub const MAX_CLAIMS_PER_CLAIMANT: u32 = 200;
+/// Upper bound on the number of bounties indexed per creator. The per-creator
+/// index is a single persistent vector, so this cap keeps it bounded in size;
+/// once a creator reaches it, further `create_bounty` calls fail with
+/// [`Error::TooManyBounties`].
+pub const MAX_BOUNTIES_PER_CREATOR: u32 = 200;
 /// Upper bound (in bytes) for `issue_ref` / `proof_ref`.
 pub const MAX_REF_LEN: u32 = 256;
 /// Upper bound (in bytes) for the optional `package` metadata field.
@@ -51,6 +62,8 @@ pub const MAX_ECOSYSTEM_LEN: u32 = 32;
 pub const MAX_DRIPS_SHARE_BPS: u32 = 2_000;
 /// Basis points denominator (100%).
 pub const BPS_DENOMINATOR: u32 = 10_000;
+/// Seconds after a rejection during which the claimant may appeal it.
+pub const APPEAL_WINDOW_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// Contract-wide limits exposed to front ends via [`DepRaderRouter::get_config`].
 #[contracttype]
@@ -77,6 +90,7 @@ pub enum ClaimStatus {
     Rejected,
     Accepted,
     Withdrawn,
+    Appealed,
 }
 
 #[contracttype]
@@ -120,6 +134,8 @@ pub struct Claim {
     pub status: ClaimStatus,
     /// Optional SHA-256 digest of the evidence backing this claim.
     pub evidence_hash: Option<soroban_sdk::BytesN<32>>,
+    /// Ledger timestamp the claim was rejected at, if it was rejected.
+    pub rejected_at: Option<u64>,
 }
 
 #[contracttype]
@@ -134,6 +150,9 @@ enum DataKey {
     /// Per-claimant index of `(bounty_id, claim_id)` pairs, in submission
     /// order, capped at [`MAX_CLAIMS_PER_CLAIMANT`].
     ClaimsOf(Address),
+    /// Per-creator index of bounty IDs, in creation order, capped at
+    /// [`MAX_BOUNTIES_PER_CREATOR`].
+    BountiesOf(Address),
     AllowedToken(Address),
     MinAmount(Address),
     Paused,
@@ -147,6 +166,17 @@ enum DataKey {
     Reputation(Address),
     /// Total amount paid out to a claimant, per token.
     TotalPayout(Address, Address),
+    /// Admin-configured review window, in seconds after a bounty's deadline.
+    ReviewWindowSecs,
+    /// Admin-configured cap on claims per bounty.
+    MaxClaimsPerBounty,
+    /// Number of distinct reviewer approvals required before a claim is
+    /// released. Defaults to 1 when unset.
+    ApprovalsRequired,
+    /// Distinct reviewers that have approved a given claim.
+    Approvals(u64, u32),
+    /// Admin-configured platform fee: `(fee_bps, treasury)`.
+    PlatformFee,
 }
 
 #[contracterror]
@@ -175,6 +205,13 @@ pub enum Error {
     InvalidDripsShare = 25,
     PoolNotConfigured = 26,
     InsufficientPoolBalance = 27,
+    TooManyBounties = 28,
+    InvalidMaxClaims = 29,
+    ClaimNotRejected = 30,
+    AppealWindowClosed = 31,
+    InvalidApprovalsRequired = 32,
+    AlreadyApproved = 33,
+    InvalidPlatformFee = 34,
 }
 
 #[contract]
@@ -192,6 +229,11 @@ impl DepRaderRouter {
         env.events()
             .publish((symbol_short!("pause"),), (paused, admin));
         Ok(())
+    }
+
+    /// Returns the router contract crate version.
+    pub fn version(env: Env) -> String {
+        String::from_str(&env, env!("CARGO_PKG_VERSION"))
     }
 
     /// Returns whether bounty operations are paused. New deployments start
@@ -242,11 +284,17 @@ impl DepRaderRouter {
             .ok_or(Error::NoPendingAdmin)?;
         pending.require_auth();
 
+        let previous: Option<Address> = env.storage().instance().get(&DataKey::Admin);
         env.storage().instance().set(&DataKey::Admin, &pending);
         env.storage().instance().remove(&DataKey::PendingAdmin);
         bump_instance(&env);
 
-        env.events().publish((symbol_short!("admin_set"),), pending);
+        env.events().publish(
+            (symbol_short!("admin_set"),),
+            (previous, pending.clone()),
+        );
+        env.events()
+            .publish((symbol_short!("admin_rot"),), (previous, pending));
         Ok(())
     }
 
@@ -286,11 +334,79 @@ impl DepRaderRouter {
             .unwrap_or(false)
     }
 
+    /// Admin-only: sets the review window (seconds after a bounty's deadline
+    /// during which pending claims can still be reviewed). Defaults to
+    /// [`REVIEW_WINDOW_SECS`].
+    pub fn set_review_window(env: Env, secs: u64) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::ReviewWindowSecs, &secs);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("rev_win"),), (secs, admin));
+        Ok(())
+    }
+
+    /// Returns the configured review window, defaulting to
+    /// [`REVIEW_WINDOW_SECS`].
+    pub fn get_review_window(env: Env) -> u64 {
+        review_window_secs(&env)
+    }
+
+    /// Admin-only: sets the maximum number of claims allowed per bounty.
+    /// Must be within [`MIN_CLAIMS_PER_BOUNTY`]..=[`MAX_CLAIMS_PER_BOUNTY_LIMIT`].
+    /// Defaults to [`MAX_CLAIMS_PER_BOUNTY`].
+    pub fn set_max_claims_per_bounty(env: Env, max_claims: u32) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        if !(MIN_CLAIMS_PER_BOUNTY..=MAX_CLAIMS_PER_BOUNTY_LIMIT).contains(&max_claims) {
+            return Err(Error::InvalidMaxClaims);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxClaimsPerBounty, &max_claims);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("max_clm"),), (max_claims, admin));
+        Ok(())
+    }
+
+    /// Returns the configured maximum number of claims per bounty, defaulting
+    /// to [`MAX_CLAIMS_PER_BOUNTY`].
+    pub fn get_max_claims_per_bounty(env: Env) -> u32 {
+        max_claims_per_bounty(&env)
+    }
+
+    /// Admin-only: sets how many distinct reviewer approvals are required
+    /// before a claim can be released. Must be at least 1.
+    pub fn set_approvals_required(env: Env, required: u32) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        if required == 0 {
+            return Err(Error::InvalidApprovalsRequired);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::ApprovalsRequired, &required);
+        bump_instance(&env);
+        env.events()
+            .publish((symbol_short!("appr_req"),), (required, admin));
+        Ok(())
+    }
+
+    /// Returns how many distinct reviewer approvals a release requires.
+    /// Defaults to 1.
+    pub fn get_approvals_required(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::ApprovalsRequired)
+            .unwrap_or(1)
+    }
+
     /// Returns the contract's limits so front ends don't hard-code them.
-    pub fn get_config(_env: Env) -> Config {
+    pub fn get_config(env: Env) -> Config {
         Config {
-            review_window_secs: REVIEW_WINDOW_SECS,
-            max_claims_per_bounty: MAX_CLAIMS_PER_BOUNTY,
+            review_window_secs: review_window_secs(&env),
+            max_claims_per_bounty: max_claims_per_bounty(&env),
             max_ref_len: MAX_REF_LEN,
             max_bounty_duration_secs: MAX_BOUNTY_DURATION_SECS,
         }
@@ -490,6 +606,16 @@ impl DepRaderRouter {
         };
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
 
+        // Index the bounty under its creator for profile lookups.
+        let bounties_key = DataKey::BountiesOf(admin.clone());
+        let mut bounties: soroban_sdk::Vec<u64> =
+            get_persistent(&env, &bounties_key).unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        if bounties.len() >= MAX_BOUNTIES_PER_CREATOR {
+            return Err(Error::TooManyBounties);
+        }
+        bounties.push_back(bounty_id);
+        set_persistent(&env, &bounties_key, &bounties);
+
         env.events().publish(
             (symbol_short!("pool_bty"), bounty_id),
             (admin, token, amount, deadline),
@@ -585,6 +711,16 @@ impl DepRaderRouter {
             drips_destination,
         };
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
+
+        // Index the bounty under its creator for profile lookups.
+        let bounties_key = DataKey::BountiesOf(creator.clone());
+        let mut bounties: soroban_sdk::Vec<u64> =
+            get_persistent(&env, &bounties_key).unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        if bounties.len() >= MAX_BOUNTIES_PER_CREATOR {
+            return Err(Error::TooManyBounties);
+        }
+        bounties.push_back(bounty_id);
+        set_persistent(&env, &bounties_key, &bounties);
 
         token::Client::new(&env, &token).transfer(
             &creator,
@@ -759,7 +895,7 @@ impl DepRaderRouter {
             }
             let now = env.ledger().timestamp();
             let deadline_passed = now >= bounty.deadline;
-            let review_over = now >= bounty.deadline.saturating_add(REVIEW_WINDOW_SECS);
+            let review_over = now >= bounty.deadline.saturating_add(review_window_secs(&env));
             if !(review_over || (deadline_passed && bounty.pending_claims == 0)) {
                 return Err(Error::CancelTooEarly);
             }
@@ -783,11 +919,53 @@ impl DepRaderRouter {
         Ok(())
     }
 
+    /// Refunds an expired bounty to its funders, callable by anyone.
+    ///
+    /// Anyone may call this once the deadline plus the review window has
+    /// passed and no claims are still pending, so funds can never be locked
+    /// forever even if the creator disappears. Funders are refunded
+    /// proportionally, exactly like [`Self::cancel_bounty`].
+    pub fn expire_bounty(env: Env, bounty_id: u64) -> Result<(), Error> {
+        let key = DataKey::Bounty(bounty_id);
+        let mut bounty: Bounty = get_persistent(&env, &key).ok_or(Error::BountyNotFound)?;
+        if bounty.status != BountyStatus::Open {
+            return Err(Error::BountyNotOpen);
+        }
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        let now = env.ledger().timestamp();
+        if now < bounty.deadline.saturating_add(REVIEW_WINDOW_SECS) {
+            return Err(Error::CancelTooEarly);
+        }
+        if bounty.pending_claims != 0 {
+            return Err(Error::CancelTooEarly);
+        }
+
+        // State first, transfer last.
+        bounty.status = BountyStatus::Cancelled;
+        set_persistent(&env, &key, &bounty);
+
+        // Refund each funder proportionally
+        let token_client = token::Client::new(&env, &bounty.token);
+        for i in 0..bounty.funders.len() {
+            let (funder, amount) = bounty.funders.get(i).unwrap();
+            token_client.transfer(&env.current_contract_address(), &funder, &amount);
+        }
+
+        env.events().publish(
+            (symbol_short!("expired"), bounty_id),
+            (bounty.amount,),
+        );
+        Ok(())
+    }
+
     // --------------------------------------------------------------- claims
 
     /// Records a claim against an open bounty and returns its claim ID.
     /// Moves no funds. Any number of researchers may claim the same bounty
-    /// (up to [`MAX_CLAIMS_PER_BOUNTY`], one claim per address), so a junk
+    /// (up to the configured claims-per-bounty cap, one claim per address), so a junk
     /// claim submitted first can't block a real one.
     pub fn submit_claim(
         env: Env,
@@ -820,7 +998,7 @@ impl DepRaderRouter {
         if env.storage().persistent().has(&by_key) {
             return Err(Error::DuplicateClaim);
         }
-        if bounty.claim_count >= MAX_CLAIMS_PER_BOUNTY {
+        if bounty.claim_count >= max_claims_per_bounty(&env) {
             return Err(Error::TooManyClaims);
         }
 
@@ -831,6 +1009,7 @@ impl DepRaderRouter {
             submitted_at: now,
             status: ClaimStatus::Pending,
             evidence_hash,
+            rejected_at: None,
         };
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         set_persistent(&env, &by_key, &claim_id);
@@ -949,12 +1128,56 @@ impl DepRaderRouter {
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
 
         claim.status = ClaimStatus::Rejected;
+        claim.rejected_at = Some(env.ledger().timestamp());
         set_persistent(&env, &DataKey::Claim(bounty_id, claim_id), &claim);
         bounty.pending_claims -= 1;
         set_persistent(&env, &DataKey::Bounty(bounty_id), &bounty);
 
         env.events()
             .publish((symbol_short!("rejected"), bounty_id), (claim_id, caller));
+        Ok(())
+    }
+
+    /// Admin- or reviewer-only: records an approval for a pending claim. Once
+    /// the configured number of distinct approvals is reached the claim is
+    /// released; otherwise the claim stays pending. A reviewer may only
+    /// approve a given claim once.
+    pub fn approve_claim(
+        env: Env,
+        caller: Address,
+        bounty_id: u64,
+        claim_id: u32,
+    ) -> Result<(), Error> {
+        let caller = require_admin_or_reviewer(&env, caller)?;
+
+        if Self::is_paused(env.clone()) {
+            return Err(Error::Paused);
+        }
+
+        load_open_pending(&env, bounty_id, claim_id)?;
+
+        let approvals_key = DataKey::Approvals(bounty_id, claim_id);
+        let mut approvals: soroban_sdk::Vec<Address> = get_persistent(&env, &approvals_key)
+            .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+        for i in 0..approvals.len() {
+            if approvals.get(i).unwrap() == caller {
+                return Err(Error::AlreadyApproved);
+            }
+        }
+        approvals.push_back(caller.clone());
+        set_persistent(&env, &approvals_key, &approvals);
+
+        let required = Self::get_approvals_required(env.clone());
+        env.events().publish(
+            (symbol_short!("approved"), bounty_id),
+            (claim_id, caller.clone(), approvals.len()),
+        );
+
+        if approvals.len() >= required {
+            Self::release(env, caller, bounty_id, claim_id)?;
+        } else {
+            let _ = (bounty, claim);
+        }
         Ok(())
     }
 
@@ -969,6 +1192,16 @@ impl DepRaderRouter {
         }
 
         let (mut bounty, mut claim) = load_open_pending(&env, bounty_id, claim_id)?;
+
+        let required = Self::get_approvals_required(env.clone());
+        if required > 1 {
+            let approvals: soroban_sdk::Vec<Address> =
+                get_persistent(&env, &DataKey::Approvals(bounty_id, claim_id))
+                    .unwrap_or_else(|| soroban_sdk::Vec::new(&env));
+            if approvals.len() < required {
+                return Err(Error::NotAuthorized);
+            }
+        }
 
         // State first, transfer last.
         claim.status = ClaimStatus::Accepted;
@@ -1094,6 +1327,24 @@ fn stored_admin(env: &Env) -> Result<Address, Error> {
         .instance()
         .get(&DataKey::Admin)
         .ok_or(Error::NotInitialized)
+}
+
+/// Reads the admin-configured review window from instance storage, falling
+/// back to [`REVIEW_WINDOW_SECS`] when it has never been set.
+fn review_window_secs(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::ReviewWindowSecs)
+        .unwrap_or(REVIEW_WINDOW_SECS)
+}
+
+/// Reads the admin-configured claims-per-bounty cap from instance storage,
+/// falling back to [`MAX_CLAIMS_PER_BOUNTY`] when it has never been set.
+fn max_claims_per_bounty(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MaxClaimsPerBounty)
+        .unwrap_or(MAX_CLAIMS_PER_BOUNTY)
 }
 
 fn require_admin(env: &Env) -> Result<Address, Error> {

@@ -185,6 +185,15 @@ fn test_create_requires_initialized_contract() {
 }
 
 #[test]
+fn test_version_returns_crate_version() {
+    let t = setup();
+    assert_eq!(
+        t.client.version(),
+        String::from_str(&t.env, env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
 fn test_admin_can_pause_and_resume_bounty_operations() {
     let t = setup();
     assert!(!t.client.is_paused());

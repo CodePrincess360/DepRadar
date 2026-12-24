@@ -7,6 +7,7 @@
 **A decentralized security scanner for open-source dependency graphs — funded bounties, not empty advisories.**
 
 [![CI](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml/badge.svg)](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/DepRadarOrg/DepRadar/badge)](https://securityscorecards.dev/viewer/?uri=github.com/DepRadarOrg/DepRadar)
 [![Coverage](https://img.shields.io/badge/coverage-Rust%20%2B%20frontend-blue)](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Network](https://img.shields.io/badge/network-Stellar%20Testnet-blue)](https://stellar.expert/explorer/testnet/contract/CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ)
@@ -88,7 +89,18 @@ as suppressed and never fail the run.
 
 ### Install a prebuilt CLI
 
-Download the archive for Linux x86_64, macOS Apple Silicon (aarch64), or
+One-line install (Linux x86_64 and macOS Apple Silicon). The script detects
+your OS/architecture, downloads the matching release archive, verifies its
+SHA-256 checksum, and installs `depradar` to `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DepRadarOrg/DepRadar/main/scripts/install.sh | bash
+```
+
+Set `DEPRADAR_VERSION=v0.1.0` to pin a release tag, or
+`DEPRADAR_INSTALL_DIR=/usr/local/bin` to change the install location.
+
+Or download the archive by hand for Linux x86_64, macOS Apple Silicon (aarch64), or
 Windows x86_64 from the [latest GitHub release](https://github.com/DepRadarOrg/DepRadar/releases/latest).
 Each archive has a matching `.sha256` file. Verify it before extracting:
 
@@ -381,3 +393,12 @@ DepRadar is released under the [MIT License](LICENSE).
 
 <!-- handsoff-issue-316 -->
 - #316: [repo-scan] Day 28: Fast scanning for large monorepos
+
+<!-- handsoff-issue-609 -->
+- #609: [contract] Contract does not compile: undefined variables in `approve_claim`
+
+<!-- handsoff-issue-610 -->
+- #610: [contract] Contract test suite does not compile
+
+<!-- handsoff-issue-611 -->
+- #611: [contract] `approve_claim` aborts on the final approval

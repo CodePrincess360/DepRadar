@@ -11,12 +11,23 @@ use std::process::ExitCode;
 use deprader::ignore::{IgnoreFile, IGNORE_FILE_NAME};
 use deprader::pipeline::{scan_lockfile, ScanOptions};
 use deprader::typosquat::scanner::score_package;
+use tracing::debug;
 
 fn main() -> ExitCode {
+    // Diagnostics go through `tracing`; user-facing output stays on stderr.
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+        )
+        .try_init();
+
     eprintln!(
         "warning: `scan` is deprecated; use `depradar name <package>` or \
          `depradar scan <path>` instead"
     );
+    debug!(target = %target_or_placeholder(), "scan invoked");
 
     let target = match env::args().nth(1) {
         Some(target) => target,
@@ -51,6 +62,7 @@ fn main() -> ExitCode {
         ignore: ignore.as_ref(),
         ..ScanOptions::default()
     };
+    debug!(lockfile = %target, "scanning lockfile");
     match scan_lockfile(&target, &opts) {
         Ok(report) => {
             println!("{report}");
@@ -65,4 +77,8 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn target_or_placeholder() -> String {
+    env::args().nth(1).unwrap_or_else(|| "<none>".to_string())
 }
