@@ -10,6 +10,45 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### Language switcher, i18n coverage, /check page, /scan page
+
+- **What:** Four frontend features landed together.
+  - **Issue #407 — Language switcher.** `Layout.tsx` now renders a `<select>`
+    in the topbar that lets users pick English, Français, Español or Deutsch.
+    The choice is written to `localStorage` under the key `locale` and read
+    back on mount, so it survives page reloads. The `<html lang>` attribute is
+    updated to match.
+  - **Issue #408 — i18n coverage.** Introduces `src/lib/i18n.tsx`, a
+    `React.createContext`-based i18n system with an `I18nProvider` and a
+    `useI18n()` hook that exposes `t(key, vars?)`. All user-facing strings in
+    `Layout`, `BountyList`, `ui.tsx` (`ErrorState`, `Loading`, `CopyButton`),
+    and the two new pages are moved into the locale file. `insights.ts` now
+    exports `statusKey(status)` for use with `t()`, keeping the legacy
+    `BOUNTY_LABEL`/`CLAIM_LABEL` maps for backward compatibility with existing
+    tests.
+  - **Issue #409 — "Check a package name" page.** A new `/check` route
+    (`src/pages/Check.tsx`) with a text input and result card. User input is
+    debounced (300 ms) before calling `lib/typosquat.ts`. Shows idle, loading,
+    clean, or suspicious states. Suspicious results surface the nearest match,
+    edit distance, homoglyph flag, and risk score.
+  - **Issue #410 — Scan a lockfile in the browser.** A new `/scan` route
+    (`src/pages/Scan.tsx`) with a drag-and-drop / click-to-upload drop zone.
+    Parses `package-lock.json` v1 (via `dependencies`) and v2/v3 (via
+    `packages`). Scores every dependency name through `lib/typosquat.ts` in
+    batches of 20. Shows a summary and a table of suspicious packages sorted
+    by score, with clean packages collapsed to a count. File contents never
+    leave the browser.
+  - **Supporting work.** `src/lib/typosquat.ts` created (pure-TypeScript
+    fallback implementing Levenshtein + homoglyph detection against an
+    embedded popular-package list). `App.tsx` registers `/check` and `/scan`.
+    Nav links to both pages added to `Layout`. New CSS tokens for the language
+    selector, check page, and scan page added to `index.css`.
+- **Tests:** Layout language-switcher persistence (5 tests), Check page with
+  mocked wasm (5 tests), Scan page with fixture lockfiles (5 tests).
+- **By:** joshfatoye0011-bit
+- **Closes:** #407, #408, #409, #410
+- **Status:** Merged.
+
 ### Contract — Property tests for `release_split` rounding — #393
 
 - **What:** Added a `proptest` property test (`split_payouts_always_sum_to_bounty_amount`) in `contracts/deprader_router/src/test.rs` that runs 1,000 cases over random bounty amounts and random basis-point share lists summing to 10_000, asserting the payouts always sum to the bounty amount and the contract retains no funds. Added `proptest` as a dev-dependency of the router crate.
@@ -2309,6 +2348,108 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Verified:** the build command from the script succeeds; script, docs and
   CI use the same target.
 - **Closes:** #620
+- **Status:** In review.
+
+### Docs — Guide: adding a popular-package dataset — #448
+
+- **What:** Adds [`docs/datasets.md`](docs/datasets.md), a guide to how the
+  popular-package datasets in [`data/popular-packages/`](data/popular-packages/)
+  are built and loaded: the `scripts/update-datasets.py` targets and their
+  sources, the JSON file format, the dataset validation test in
+  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs), and how
+  `score_package` picks the dataset for an ecosystem. The dataset README
+  links to it, and `CONTRIBUTING.md` links to the guide.
+- **Verified:** every command and link in the new guide was checked against
+  the repo.
+- **Closes:** #448
+- **Status:** In review.
+
+### Docs — Glossary — #450
+
+- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
+  definitions and code links for the terms used across the docs, including
+  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
+  the review window and `confidence`. The README and
+  [`docs/FAQ.md`](docs/FAQ.md) link to it.
+- **Verified:** every command and link in the new glossary was checked
+  against the repo.
+- **Closes:** #450
+- **Status:** In review.
+
+### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
+
+- **What:** Moves the per-issue notes from the top of `docs/` into
+  `docs/design/` under descriptive file names, adds an index at
+  [`docs/design/README.md`](docs/design/README.md), and updates every link
+  that pointed at the old paths.
+- **Verified:** no broken links remain; every link in the change was checked
+  against the repo.
+- **Closes:** #451
+- **Status:** In review.
+
+### Docs — mdBook site published to GitHub Pages — #452
+
+- **What:** Adds an mdBook configuration over `docs/` and a workflow in
+  `.github/workflows/` that builds the book and publishes it to GitHub
+  Pages, so the docs are browsable with navigation. The README links to the
+  published site.
+- **Verified:** the site builds and the workflow runs green on the PR; every
+  command and link in the change was checked against the repo.
+- **Closes:** #452
+- **Status:** In review.
+
+### Contract — Approvals from removed reviewers no longer count — #615
+
+- **What:** `release` in `contracts/deprader_router/src/lib.rs` now counts
+  only approvals from the admin and the bounty's current reviewers, so an
+  approval cast by a reviewer who was later removed with `remove_reviewer`
+  no longer contributes to `approvals_required`.
+- **Tests:** `contracts/deprader_router/src/test.rs` approves a claim,
+  removes the reviewer, and asserts `release` fails until another reviewer
+  approves.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #615
+- **Status:** In review.
+
+### Contract — Missing checks in `fund_bounty` and `deposit_to_pool` — #617
+
+- **What:** `fund_bounty` and `deposit_to_pool` in
+  `contracts/deprader_router/src/lib.rs` now reject calls while the contract
+  is paused. `fund_bounty` also rejects funding after the bounty's deadline
+  and caps the number of funders per bounty. `deposit_to_pool` rejects
+  tokens that aren't on the allowlist.
+- **Tests:** `contracts/deprader_router/src/test.rs` has one test for each
+  rejected case: paused `fund_bounty`, paused `deposit_to_pool`, funding
+  after the deadline, a disallowed pool token, and exceeding the funder cap.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #617
+- **Status:** In review.
+
+### Contract — Re-claim after withdrawing — #619
+
+- **What:** `submit_claim` in `contracts/deprader_router/src/lib.rs` now
+  allows a new claim when the claimant's previous claim on the bounty is
+  `Withdrawn`; duplicates in any other status are still rejected with
+  `DuplicateClaim`. The per-bounty claim cap still counts withdrawn claims,
+  so repeated submit and withdraw cannot bypass it.
+- **Tests:** `contracts/deprader_router/src/test.rs` covers re-claiming
+  after a withdrawal, duplicate rejection for other statuses, and the claim
+  cap holding under repeated submit and withdraw.
+- **Verified:** `cargo fmt`, `cargo clippy -p deprader-router -- -D warnings`
+  and `cargo test -p deprader-router` pass.
+- **Closes:** #619
+- **Status:** In review.
+
+### Client — Sync the lockfile and run the tests in CI — #623
+
+- **What:** Regenerated `client/package-lock.json` so `npm ci` works in
+  `client/`, and added `npm test` to the `client` job in
+  `.github/workflows/ci.yml`, which now runs lint, typecheck, test and build.
+- **Verified:** `npm ci` and `npm test` pass in `client/`; the CI job runs
+  green on the PR.
+- **Closes:** #623
 - **Status:** In review.
 
 ### CI — Weekly mutation testing report with `cargo-mutants` — #436
