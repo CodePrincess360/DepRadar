@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 
 use deprader::config::{load_project_config, ConfigFormat, FailOn, ProjectConfig};
 use deprader::ignore::{IgnoreFile, Suppressed, IGNORE_FILE_NAME};
+use deprader::logging::{init_logging, LogVerbosity};
 use deprader::model::{Ecosystem, Finding, FindingKind};
 use deprader::pipeline::{
     scan_dir, scan_dir_changed_since, scan_lockfile, watch_packages, DirReport,
@@ -23,6 +24,7 @@ use deprader::pipeline::{
 };
 use deprader::report::{severity_of, AdvisorySeverities, Severity};
 use deprader::typosquat::scanner::{score_package, ScanResult};
+use tracing::{debug, info, warn};
 
 const EXAMPLES: &str = "\
 Examples:
@@ -63,9 +65,19 @@ struct Cli {
     #[arg(long, value_enum, global = true)]
     fail_on: Option<FailOnArg>,
 
+    /// Hide findings below this severity level from output (`scan` only).
+    /// Accepted values: low, medium, high, critical.
+    #[arg(long, value_enum, global = true)]
+    min_severity: Option<SeverityArg>,
+
     /// Suppress progress indicators and non-essential output
     #[arg(long, short = 'q', global = true)]
     quiet: bool,
+
+    /// Enable verbose diagnostics (repeat for more detail). Overridden by
+    /// `RUST_LOG` when set.
+    #[arg(long, short = 'v', global = true, action = clap::ArgAction::Count)]
+    verbose: u8,
 
     #[command(subcommand)]
     command: Command,
@@ -135,6 +147,16 @@ enum Command {
         /// `git diff --name-only <GIT_REF>` (directory scans only)
         #[arg(long, value_name = "GIT_REF")]
         changed_since: Option<String>,
+    },
+    /// Scan two lockfiles and print added, removed and unchanged findings
+    Diff {
+        /// The older lockfile
+        old: PathBuf,
+        /// The newer lockfile
+        new: PathBuf,
+        /// Skip the OSV vulnerability lookup (typosquat checks only)
+        #[arg(long)]
+        offline: bool,
     },
     /// Show details for a single advisory (summary, severity, affected
     /// ranges, fixed version and references)
@@ -207,6 +229,26 @@ enum FailOnArg {
     Medium,
     High,
     Critical,
+}
+
+/// CLI mirror of [`Severity`] so clap can generate the `--help` values list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum SeverityArg {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl From<SeverityArg> for Severity {
+    fn from(arg: SeverityArg) -> Self {
+        match arg {
+            SeverityArg::Low => Severity::Low,
+            SeverityArg::Medium => Severity::Medium,
+            SeverityArg::High => Severity::High,
+            SeverityArg::Critical => Severity::Critical,
+        }
+    }
 }
 
 impl From<FailOnArg> for FailOn {
@@ -324,6 +366,19 @@ fn severity_from_fail_on(fail_on: FailOn) -> Option<Severity> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
+    // Initialise diagnostics before anything else so `RUST_LOG=debug` and
+    // `--verbose`/`--quiet` take effect for every subcommand.
+    let verbosity = if cli.quiet {
+        LogVerbosity::Quiet
+    } else {
+        match cli.verbose {
+            0 => LogVerbosity::Normal,
+            1 => LogVerbosity::Verbose,
+            _ => LogVerbosity::Trace,
+        }
+    };
+    init_logging(verbosity);
+
     // Load the project config from the working directory (best-effort).
     let project_config = match load_project_config(&std::env::current_dir().unwrap_or_default()) {
         Ok(cfg) => cfg,
@@ -408,6 +463,9 @@ fn main() -> ExitCode {
                     ExitCode::from(2)
                 }
             }
+        }
+        Command::Diff { old, new, offline } => {
+            run_diff(&old, &new, offline, cli.format.unwrap_or(Format::Text))
         }
         Command::Explain { id } => run_explain(&id, cli.format.unwrap_or(Format::Text)),
         Command::Watch {
@@ -684,18 +742,18 @@ fn run_db_update(dir: Option<PathBuf>, ecosystems: &[String]) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    eprintln!(
-        "Updating local OSV database in {} ({} ecosystem(s))…",
-        db_dir.display(),
-        selected.len()
+    info!(
+        db_dir = %db_dir.display(),
+        ecosystems = selected.len(),
+        "updating local OSV database"
     );
     match deprader::cve::offline_db::update(&db_dir, &selected) {
         Ok(summary) => {
-            eprintln!(
-                "Indexed {} advisories across {} ecosystem(s) into {}",
-                summary.advisories,
-                summary.ecosystems,
-                db_dir.display()
+            info!(
+                advisories = summary.advisories,
+                ecosystems = summary.ecosystems,
+                db_dir = %db_dir.display(),
+                "indexed local OSV database"
             );
             ExitCode::SUCCESS
         }
@@ -761,6 +819,7 @@ fn scan(
     }
 
     if path.is_dir() {
+        debug!(path = %path.display(), "scanning directory");
         let mut report = match changed_since {
             Some(git_ref) => scan_dir_changed_since(path, &opts, git_ref),
             None => scan_dir(path, &opts),
@@ -778,6 +837,7 @@ fn scan(
         }
         Ok(Scanned::Dir(report))
     } else {
+        debug!(path = %path.display(), "scanning lockfile");
         let mut report = scan_lockfile(path, &opts).map_err(|err| err.to_string())?;
         if !offline {
             enrich_findings(&mut report.findings);
@@ -803,8 +863,20 @@ fn enrich_findings(findings: &mut [Finding]) {
         return;
     }
 
-    let kev_ids = kev::known_exploited_ids().unwrap_or_default();
-    let epss_scores = epss::scores_for(&cve_ids).unwrap_or_default();
+    let kev_ids = match kev::known_exploited_ids() {
+        Ok(ids) => ids,
+        Err(err) => {
+            warn!(error = %err, "failed to load KEV feed; continuing without it");
+            Default::default()
+        }
+    };
+    let epss_scores = match epss::scores_for(&cve_ids) {
+        Ok(scores) => scores,
+        Err(err) => {
+            warn!(error = %err, "failed to load EPSS scores; continuing without them");
+            Default::default()
+        }
+    };
 
     for finding in findings.iter_mut() {
         if let FindingKind::Vulnerability { advisory_id } = &finding.kind {
@@ -946,7 +1018,10 @@ fn run_watch(registry: Registry, min_confidence: u8) -> ExitCode {
         Registry::Pypi => "pypi",
         Registry::Crates => "crates",
     };
-    eprintln!("Watching {registry_name} for new packages (min_confidence={min_confidence})…");
+    info!(
+        registry = registry_name,
+        min_confidence, "watching registry for new packages"
+    );
 
     // In production this would be replaced by a real registry poller.
     // For now we use a FakeCrawler with an empty list so the binary exits

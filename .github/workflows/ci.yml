@@ -187,7 +187,7 @@ jobs:
       - run: bash tests/nightly_repo_sweep.sh
 
   client:
-    name: client (lint, typecheck, test)
+    name: client (lint, typecheck, test, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -204,6 +204,8 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Test
+        run: npm test
       - run: npm run build
 
   frontend:
@@ -242,6 +244,34 @@ jobs:
           name: lighthouse-report
           path: frontend/.lighthouseci/
           if-no-files-found: warn
+
+  mutants:
+    name: cargo mutants (typosquat, cve)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          key: mutants
+      - uses: taiki-e/install-action@cargo-mutants # cargo-mutants
+      - name: Run cargo mutants on typosquat and cve
+        run: |
+          cargo mutants \
+            --in-dir src/typosquat \
+            --in-dir src/cve \
+            --output mutants.out \
+            --locked
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cargo-mutants-report
+          path: mutants.out
+          if-no-files-found: error
 
   nightly-ecosystem-sweep:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
