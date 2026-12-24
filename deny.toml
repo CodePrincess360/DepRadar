@@ -1,0 +1,67 @@
+# cargo-deny configuration — run with `cargo deny check licenses bans sources`.
+# Advisories are covered by `cargo audit` in the Dependency Audit workflow.
+
+# ---------------------------------------------------------------------------
+# Advisories
+# Any entry here is a temporary documented ignore with a mandatory revisit
+# date. Remove each entry once the crate is updated past the fixed version.
+# ---------------------------------------------------------------------------
+[advisories]
+ignore = [
+  # crypto-bigint 0.5.5 — RUSTSEC-2026-0387.
+  # Fixed upstream in crypto-bigint 0.7.6, but our dependency tree has not
+  # yet migrated to that major version. Revisit by 2026-12-15.
+  # Track at: https://rustsec.org/advisories/RUSTSEC-2026-0387
+  { id = "RUSTSEC-2026-0387", reason = "crypto-bigint >=0.7.6 fixes this; blocked on upstream dependency migration. Revisit 2026-12-15." },
+
+  # quinn-proto 0.11.17 — ACK-delay panic (DoS).
+  # Update quinn-proto with `cargo update -p quinn-proto` once a patched
+  # release is available. Revisit by 2026-12-15.
+  # Track at: https://github.com/quinn-rs/quinn/issues
+  { id = "RUSTSEC-2026-0388", reason = "quinn-proto ACK-delay panic; update with `cargo update -p quinn-proto` once patched. Revisit 2026-12-15." },
+]
+
+[graph]
+all-features = true
+
+[licenses]
+# Permissive licenses only. Every dependency must be covered by at least one
+# of these (for dual-licensed crates, either side is enough).
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+]
+confidence-threshold = 0.8
+# The allowlist is a policy, not an inventory: don't warn when a listed
+# license isn't currently used by any dependency.
+unused-allowed-license = "allow"
+# Narrow, per-crate exceptions for transitive dependencies outside the list.
+exceptions = [
+  # Weak (file-level) copyleft, pulled in by `dirs` -> `dirs-sys`; used unmodified.
+  { allow = ["MPL-2.0"], crate = "option-ext" },
+  # Permissive data license covering the bundled Mozilla root certificates (via `reqwest`).
+  { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
+]
+
+[licenses.private]
+# Workspace crates are `publish = false` and licensed by the repo's LICENSE.
+ignore = true
+
+[bans]
+# Duplicate versions are reported but don't fail the check: several come from
+# upstream crates (e.g. `windows-sys`) and can't be unified from here.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

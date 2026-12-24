@@ -1,0 +1,182 @@
+name: Release CLI
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - name: Build CLI
+        run: cargo build --locked --release --bin depradar --target ${{ matrix.target }}
+      - name: Package and checksum (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p release
+          cp target/${{ matrix.target }}/release/depradar release/
+          target/${{ matrix.target }}/release/depradar man > release/depradar.1
+          tar -C release -czf depradar-${{ matrix.target }}.tar.gz depradar depradar.1
+          shasum -a 256 depradar-${{ matrix.target }}.tar.gz > depradar-${{ matrix.target }}.tar.gz.sha256
+      - name: Package and checksum (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/depradar.exe release/
+          & target/${{ matrix.target }}/release/depradar.exe man | Out-File -Encoding ascii release/depradar.1
+          Compress-Archive -Path release/depradar.exe,release/depradar.1 -DestinationPath depradar-${{ matrix.target }}.zip
+          $hash = (Get-FileHash -Algorithm SHA256 depradar-${{ matrix.target }}.zip).Hash.ToLower()
+          "$hash  depradar-${{ matrix.target }}.zip" | Set-Content depradar-${{ matrix.target }}.zip.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: depradar-${{ matrix.target }}
+          path: |
+            depradar-${{ matrix.target }}.${{ matrix.archive }}
+            depradar-${{ matrix.target }}.${{ matrix.archive }}.sha256
+          if-no-files-found: error
+
+  sbom:
+    name: Generate SBOMs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028268fbee # stable
+      - uses: taiki-e/install-action@a37010ded18ff788be44bb55a1e3a0cffa9fa63f # v2.49.1
+        with:
+          tool: cargo-cyclonedx
+      - name: Rust SBOM (CycloneDX)
+        run: |
+          cargo cyclonedx --format json --override-filename sbom
+          mv sbom.json depradar-rust.cdx.json
+          mv contracts/deprader_router/sbom.json deprader-router-rust.cdx.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend SBOM (CycloneDX)
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --yes @cyclonedx/cyclonedx-npm@2 --omit dev --output-format JSON --output-file ../depradar-frontend.cdx.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: '*.cdx.json'
+          if-no-files-found: error
+
+  changelog:
+    name: Extract changelog section
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Generate changelog for tag
+        uses: orhun/git-cliff-action@4a4a16bf74c9903c17852373f627f078563c9a25 # v4.4.0
+        id: git-cliff
+        with:
+          config: cliff.toml
+          args: --verbose --latest --strip header
+        env:
+          OUTPUT: CHANGELOG_SECTION.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: changelog
+          path: CHANGELOG_SECTION.md
+          if-no-files-found: error
+
+  docker:
+    name: Publish CLI Docker image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/depradar
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build, sbom, changelog, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: changelog
+          path: changelog
+      - name: Compose release notes
+        id: changelog
+        shell: bash
+        run: |
+          {
+            echo 'body<<CHANGELOG_EOF'
+            cat changelog/CHANGELOG_SECTION.md
+            echo ''
+            echo '---'
+            echo ''
+            echo 'Part of the [RepoGuard roadmap](https://github.com/DepRadarOrg/DepRadar/blob/main/ROADMAP.md).'
+            echo 'CHANGELOG_EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Publish release assets
+        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf6316 # v2.2.2
+        with:
+          files: release-assets/*
+          body: ${{ steps.changelog.outputs.body }}
+          prerelease: ${{ contains(github.ref_name, 'dry-run') }}
+          make_latest: ${{ !contains(github.ref_name, 'dry-run') }}

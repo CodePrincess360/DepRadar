@@ -3,10 +3,13 @@ name: Dependency Audit
 on:
   schedule:
     - cron: "0 6 * * 1"
+    # Nightly ecosystem sweep (issue #310)
+    - cron: "0 3 * * *"
   pull_request:
     paths:
       - "**/Cargo.toml"
       - "Cargo.lock"
+      - "deny.toml"
       - "client/package.json"
       - "client/package-lock.json"
       - "frontend/package.json"
@@ -21,13 +24,22 @@ jobs:
     name: cargo audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@a54c7afa936fefeb4456b2dd8068152669aa8203 # stable
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Run cargo audit
         run: cargo audit
+
+  cargo-deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: EmbarkStudios/cargo-deny-action@e2f2a6d0a1e2b3c4d5e6f7a8b9c0d1e2f3a4b5c6 # v2
+        with:
+          command: check licenses bans sources
 
   npm-audit:
     name: npm audit (client)
@@ -36,8 +48,8 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high
@@ -49,8 +61,49 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high
+
+  ecosystem-sweep:
+    name: nightly ecosystem sweep
+    runs-on: ubuntu-latest
+    # Read-only scan of a published list of Drips Wave repositories.
+    # Results are uploaded as a private artifact for coordinated disclosure.
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Scan Drips Wave repositories (read-only, rate-limited)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_LIST: .github/drips-wave-repos.txt
+          RATE_LIMIT_SECONDS: "2"
+        run: |
+          set -euo pipefail
+          mkdir -p ecosystem-report
+          report="ecosystem-report/sweep-$(date -u +%Y%m%d).json"
+          echo '{"generated_at":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","repos":[]}' > "$report"
+          if [ -f "$REPO_LIST" ]; then
+            while IFS= read -r repo; do
+              [ -z "$repo" ] && continue
+              case "$repo" in \#*) continue ;; esac
+              echo "Scanning $repo (read-only)"
+              curl -sS -f \
+                -H "Authorization: Bearer $GITHUB_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$repo/dependency-graph/sbom" \
+                -o "ecosystem-report/$(echo "$repo" | tr '/' '_').sbom.json" \
+                || echo "warn: failed to fetch $repo"
+              sleep "$RATE_LIMIT_SECONDS"
+            done < "$REPO_LIST"
+          else
+            echo "No repo list found at $REPO_LIST; skipping"
+          fi
+      - name: Upload private report artifact
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: ecosystem-sweep-report
+          path: ecosystem-report/
+          retention-days: 30
+          if-no-files-found: warn

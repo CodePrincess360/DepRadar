@@ -3,10 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#060a14" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://soroban-testnet.stellar.org https://soroban.stellar.org; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    />
     <title>DepRadar — Bounty Dashboard</title>
     <meta name="description" content="Read-only dashboard for DepRadar supply-chain security bounties on Stellar." />
+
+    <!-- Social previews. %SITE_URL% is the deployed origin (VITE_SITE_URL), see vite.config.ts. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DepRadar" />
+    <meta property="og:title" content="DepRadar — Bounty Dashboard" />
+    <meta property="og:description" content="Read-only dashboard for DepRadar supply-chain security bounties on Stellar." />
+    <meta property="og:image" content="%SITE_URL%og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="DepRadar — securing the open source supply chain, one bounty at a time" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DepRadar — Bounty Dashboard" />
+    <meta name="twitter:description" content="Read-only dashboard for DepRadar supply-chain security bounties on Stellar." />
+    <meta name="twitter:image" content="%SITE_URL%og-image.png" />
+    <meta name="twitter:image:alt" content="DepRadar — securing the open source supply chain, one bounty at a time" />
   </head>
   <body>
     <div id="root"></div>

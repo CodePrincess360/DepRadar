@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { explorer } from "../config";
+import { friendlyError } from "../lib/errors";
 import { shortAddress } from "../lib/format";
 import { BOUNTY_LABEL, CLAIM_LABEL } from "../lib/insights";
 import { useI18n } from "../lib/i18n";
@@ -44,17 +46,65 @@ export function Identicon({ address, size = 28 }: { address: string; size?: numb
   );
 }
 
-export function AddressLink({ address, avatar = false }: { address: string; avatar?: boolean }) {
-  const href = address.startsWith("C") ? explorer.contract(address) : explorer.account(address);
-  return (
-    <a className="address" href={href} target="_blank" rel="noreferrer" title={address}>
+export function AddressLink({
+  address,
+  avatar = false,
+  copy = false,
+}: {
+  address: string;
+  avatar?: boolean;
+  /** Adds a button that copies the full address. */
+  copy?: boolean;
+}) {
+  const isContract = address.startsWith("C");
+  const explorerHref = isContract ? explorer.contract(address) : explorer.account(address);
+  const content = (
+    <>
       {avatar && <Identicon address={address} size={20} />}
       <span className="mono">{shortAddress(address)}</span>
-    </a>
+    </>
+  );
+
+  // Contract addresses (e.g. tokens) have no profile page, so they link straight to the explorer.
+  if (isContract) {
+    return (
+      <a className="address" href={explorerHref} target="_blank" rel="noreferrer" title={address}>
+        {content}
+      </a>
+    );
+  }
+
+  const link = (
+    <span className="address-link">
+      <Link className="address" to={`/address/${address}`} title={address}>
+        {content}
+      </Link>
+      <a
+        className="address-explorer"
+        href={explorerHref}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="View on Stellar Expert"
+        title="View on Stellar Expert"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+          <path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
+        </svg>
+      </a>
+    </span>
+  );
+
+  if (!copy) return link;
+  // The copy button sits beside the link, not inside it: a button inside an <a> is invalid HTML.
+  return (
+    <span className="address-copy">
+      {link}
+      <CopyButton value={address} label="Copy address" />
+    </span>
   );
 }
 
-export function CopyButton({ value }: { value: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   let copyLabel = "Copy";
   let copiedLabel = "Copied";
@@ -70,7 +120,7 @@ export function CopyButton({ value }: { value: string }) {
     <button
       type="button"
       className="copy"
-      aria-label={copyLabel}
+      aria-label={label ?? copyLabel}
       onClick={() => {
         navigator.clipboard?.writeText(value).then(() => {
           setCopied(true);
@@ -85,6 +135,56 @@ export function CopyButton({ value }: { value: string }) {
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return <span className={`skeleton ${className}`} aria-hidden />;
+}
+
+/** Placeholder for a block of text: `lines` skeleton lines. */
+export function SkeletonText({ lines = 3, className = "" }: { lines?: number; className?: string }) {
+  return (
+    <span className={`skeleton-text ${className}`} aria-hidden>
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton sk-line" aria-hidden />
+      ))}
+    </span>
+  );
+}
+
+/** Card-shaped placeholder matching the BountyCard layout. */
+export function SkeletonCard({ className = "" }: { className?: string }) {
+  return (
+    <div className={`card skeleton-card ${className}`} aria-hidden>
+      <div className="card-top">
+        <Skeleton className="sk-title" />
+        <Skeleton className="sk-badge" />
+      </div>
+      <Skeleton className="sk-line" />
+      <Skeleton className="sk-line sk-short" />
+      <div className="card-foot">
+        <Skeleton className="sk-reward" />
+        <Skeleton className="sk-meta" />
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder for the bounty detail page: hero plus detail grid. */
+export function SkeletonDetail({ className = "" }: { className?: string }) {
+  return (
+    <div className={`skeleton-detail ${className}`} aria-hidden>
+      <div className="detail-hero">
+        <Skeleton className="sk-title" />
+        <Skeleton className="sk-line sk-short" />
+        <Skeleton className="sk-badge" />
+      </div>
+      <div className="detail-grid">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="detail-cell">
+            <Skeleton className="sk-line sk-short" />
+            <Skeleton className="sk-line" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function Loading({ label }: { label?: string }) {
@@ -104,20 +204,19 @@ export function Loading({ label }: { label?: string }) {
 }
 
 export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
-  let heading = "Couldn't read the contract.";
+  const { title, detail } = friendlyError(error);
   let retryLabel = "Retry";
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     const { t } = useI18n();
-    heading = t("ui.error.heading");
     retryLabel = t("ui.error.retry");
   } catch {
     // outside provider
   }
   return (
     <div className="state state-error" role="alert">
-      <strong>{heading}</strong>
-      <span className="muted">{error.message}</span>
+      <strong>{title}</strong>
+      <span className="muted">{detail}</span>
       {onRetry && (
         <button type="button" className="btn" onClick={onRetry}>
           {retryLabel}

@@ -1,10 +1,14 @@
 # DepRadar
 
+[![Scanned by DepRadar](https://depradarorg.github.io/DepRadar/repo-scan.svg)](docs/repo-scan/operations.md)
+
 ![DepRadar](./assets/banner.svg)
 
 **A decentralized security scanner for open-source dependency graphs — funded bounties, not empty advisories.**
 
 [![CI](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml/badge.svg)](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/DepRadarOrg/DepRadar/badge)](https://securityscorecards.dev/viewer/?uri=github.com/DepRadarOrg/DepRadar)
+[![Coverage](https://img.shields.io/badge/coverage-Rust%20%2B%20frontend-blue)](https://github.com/DepRadarOrg/DepRadar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Network](https://img.shields.io/badge/network-Stellar%20Testnet-blue)](https://stellar.expert/explorer/testnet/contract/CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ)
 
@@ -27,15 +31,16 @@ flowchart LR
 
     classDef live    fill:#134e4a,stroke:#2dd4bf,color:#e6fffa;
     classDef planned fill:#1e293b,stroke:#475569,color:#94a3b8,stroke-dasharray:4;
-    class Router,Scanner,Dashboard live;
-    class Crawler,Drips planned;
+    class Router,Scanner,Dashboard,Crawler live;
+    class Drips planned;
 ```
 
 **Solid teal** = live / substantially complete.  **Dashed** = planned — see
 [Status & Roadmap](#status--roadmap).
 
-- **Crawler** walks registries (npm, PyPI, crates.io, and others as modules
-  land) for new packages, new versions, and metadata changes.
+- **Crawler** uses a shared checkpoint/event contract. The npm crawler reads
+  the registry changes feed for new packages and versions; additional
+  registries and scanner wiring are still in progress.
 - **Scanner** evaluates what the crawler surfaces against three detection
   classes: known-CVE matching, typosquat similarity, and behavioral
   analysis (install scripts, obfuscation, anomalous permission requests).
@@ -57,12 +62,181 @@ flowchart LR
   bounty and its claims, holds no authority, and needs no wallet. Run it
   with `cd frontend && npm ci && npm run dev`.
 
+  Live build: <https://depradarorg.github.io/DepRadar/> (deployed from `main`
+  by `.github/workflows/pages.yml`).
+
+## Scanning a lockfile (CLI)
+
+The `depradar` binary scans a lockfile for typosquats and known
+vulnerabilities:
+
+```sh
+cargo run --bin depradar -- path/to/package-lock.json
+```
+
+Useful options (run `depradar --help` for the full list):
+
+| Option | Effect |
+|---|---|
+| `--format text\|json` | Output format; `json` writes a single machine-readable document |
+| `--fail-on low\|medium\|high\|critical\|none` | Severity at which the run exits 1 (default `high`; overrides `depradar.toml`) |
+| `--exclude <GLOB>` | Skip lockfiles matching the pattern (may be repeated; overrides `depradar.toml`) |
+| `--ecosystem <ECO>` | Restrict to one ecosystem (may be repeated; overrides `depradar.toml`) |
+| `--offline` | Skip the OSV lookup (typosquat checks only) |
+
+Findings accepted in a `.depradarignore` next to the lockfile are reported
+as suppressed and never fail the run.
+
+### Install a prebuilt CLI
+
+One-line install (Linux x86_64 and macOS Apple Silicon). The script detects
+your OS/architecture, downloads the matching release archive, verifies its
+SHA-256 checksum, and installs `depradar` to `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DepRadarOrg/DepRadar/main/scripts/install.sh | bash
+```
+
+Set `DEPRADAR_VERSION=v0.1.0` to pin a release tag, or
+`DEPRADAR_INSTALL_DIR=/usr/local/bin` to change the install location.
+
+Or download the archive by hand for Linux x86_64, macOS Apple Silicon (aarch64), or
+Windows x86_64 from the [latest GitHub release](https://github.com/DepRadarOrg/DepRadar/releases/latest).
+Each archive has a matching `.sha256` file. Verify it before extracting:
+
+```sh
+# Linux
+sha256sum -c depradar-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf depradar-x86_64-unknown-linux-gnu.tar.gz
+
+# macOS
+shasum -a 256 -c depradar-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf depradar-aarch64-apple-darwin.tar.gz
+```
+
+On Windows, compare the archive hash in PowerShell:
+
+```powershell
+$actual = (Get-FileHash -Algorithm SHA256 .\depradar-x86_64-pc-windows-msvc.zip).Hash.ToLower()
+$expected = ((Get-Content .\depradar-x86_64-pc-windows-msvc.zip.sha256).Trim() -split '\s+')[0]
+if ($actual -ne $expected) { throw 'SHA-256 mismatch' }
+Write-Output 'SHA-256 verified'
+```
+
+The SHA-256 values must match. Extract the archive and place `depradar` (or
+`depradar.exe`) on your `PATH`. The release does not require a Rust toolchain.
+Builds report their version and source commit with `depradar --version`.
+
+Every release also carries CycloneDX software bills of materials:
+`depradar-rust.cdx.json` (the CLI crate), `deprader-router-rust.cdx.json`
+(the bounty router contract) and `depradar-frontend.cdx.json` (the
+dashboard's production npm dependencies).
+
+### Project config file (`depradar.toml`)
+
+Teams that run the same flags on every CI run can put them in a
+`depradar.toml` at the root of their repository. When the file is present,
+its values are used as defaults. **CLI flags always override the file**, and
+the file always overrides the built-in defaults.
+
+```toml
+# depradar.toml
+
+# Severity level at which the run exits with code 1.
+# Accepted values: "low", "medium", "high", "critical", "none"
+# Default: "high"
+fail_on = "high"
+
+# Output format for the scan command.
+# Accepted values: "text", "json"
+# Default: "text"
+format = "text"
+
+# Glob patterns for lockfile paths to skip.
+# Patterns are matched against the full path of each lockfile found.
+# `*` matches any sequence of non-separator characters; `**` matches
+# any sequence including path separators.
+# Default: [] (nothing excluded)
+exclude = ["vendor/**", "third_party/**", "node_modules/**"]
+
+# Restrict scanning to these ecosystems only.
+# Accepted values: "npm", "pypi", "cargo", "go", "maven", "rubygems", "packagist"
+# Default: [] (all ecosystems scanned)
+ecosystems = ["npm", "pypi"]
+```
+
+All keys are optional — an empty `depradar.toml` is valid and just uses
+built-in defaults. Unknown keys are rejected with a parse error.
+
+| Key | Type | Accepted values | Default |
+|---|---|---|---|
+| `fail_on` | string | `low`, `medium`, `high`, `critical`, `none` | `high` |
+| `format` | string | `text`, `json` | `text` |
+| `exclude` | array of strings | glob patterns | `[]` |
+| `ecosystems` | array of strings | `npm`, `pypi`, `cargo`, `go`, `maven`, `rubygems`, `packagist` | `[]` (all) |
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | No finding at or above the `--fail-on` level |
+| `1` | At least one finding at or above the `--fail-on` level |
+| `2` | Usage error, or the scan couldn't complete (unreadable or malformed lockfile or `.depradarignore`, failed OSV lookup) |
+
+To use DepRadar as a CI gate and show its findings in GitHub's Security
+tab:
+
+```yaml
+- name: DepRadar
+  run: cargo run --release --bin depradar -- --format sarif --output depradar.sarif --fail-on high package-lock.json
+- name: Upload SARIF
+  if: always()
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: depradar.sarif
+```
+
+The upload job needs the `security-events: write` permission.
+
+### Shell completions
+
+Generate completion scripts for your shell with `depradar completions <bash|zsh|fish|powershell>`:
+
+- **Bash**
+  ```sh
+  mkdir -p ~/.local/share/bash-completion/completions
+  depradar completions bash > ~/.local/share/bash-completion/completions/depradar
+  ```
+- **Zsh**
+  ```sh
+  mkdir -p ~/.zfunc
+  depradar completions zsh > ~/.zfunc/_depradar
+  # Ensure ~/.zfunc is on your fpath before compinit in ~/.zshrc:
+  # fpath=(~/.zfunc $fpath)
+  # autoload -Uz compinit && compinit
+  ```
+- **Fish**
+  ```sh
+  mkdir -p ~/.config/fish/completions
+  depradar completions fish > ~/.config/fish/completions/depradar.fish
+  ```
+- **PowerShell**
+  ```powershell
+  depradar completions powershell >> $PROFILE
+  ```
+
 ## Live on Testnet
 
 The router contract is deployed and has completed a full bounty lifecycle
 on Stellar testnet:
 
 **Contract ID:** [`CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ`](https://stellar.expert/explorer/testnet/contract/CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ)
+
+To deploy the contract yourself — build the wasm, deploy it, run
+`initialize --admin`, and print the new contract ID — run
+`scripts/deploy.sh`. The full procedure (identities, verifying the deploy
+with the read client, and updating the contract ID in this README,
+`client/` and `frontend/`) is documented in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 A one-time `initialize(admin)` call at deploy time sets the admin who
 reviews claims. Bounty IDs are assigned by the contract, and every state
@@ -119,6 +293,15 @@ find, and no public record proving they found it first. DepRadar is built
 to close that gap: pay the bounty on-chain, the moment the claim is
 verified, with the full trail auditable by anyone.
 
+## Documentation
+
+- **[Architecture](docs/architecture.md)** — how components fit together, sequence diagrams, module responsibilities
+- **[Threat Model](docs/threat-model.md)** — security properties, trust assumptions, known attacks and mitigations
+- **[Tutorial](docs/tutorial.md)** — report your first typosquat from scan to payout
+- **[FAQ](docs/FAQ.md)** — common questions about bounties, findings, and deployment
+- **[Contract events](docs/events.md)** — topic and data layout of each `deprader_router` event, for indexers and the dashboard
+- **[API Documentation](https://depradarorg.github.io/DepRadar/api/)** — Rust API docs for the scanner toolkit
+
 ## Status & Roadmap
 
 ### Done
@@ -130,20 +313,27 @@ verified, with the full trail auditable by anyone.
 | Repository health — MIT license, SECURITY.md, Code of Conduct, PR/issue templates, CODEOWNERS, Dependabot, CI split into fmt/clippy/test/wasm/client jobs, weekly `cargo audit` + `npm audit` | [`41903c3`](https://github.com/DepRadarOrg/DepRadar/commit/41903c3) |
 | Read-only web dashboard — bounty list and bounty detail with claims, live from testnet (`frontend/`) | _(see PROGRESS.md)_ |
 | Hardened Bounty Router v2 — multiple claims per bounty, `reject_claim`, deadlines + `cancel_bounty` refunds, contract-assigned IDs, events, storage TTL management, two-step admin rotation; redeployed and verified on testnet | [`79326f2`](https://github.com/DepRadarOrg/DepRadar/commit/79326f2) |
+| CLI release archives for Linux, macOS and Windows with SHA-256 checksums; `depradar --version` includes the source commit | [#87](https://github.com/DepRadarOrg/DepRadar/issues/87), [#88](https://github.com/DepRadarOrg/DepRadar/issues/88) |
+| Shared crawler checkpoint/event contract and npm registry changes-feed crawler | [#89](https://github.com/DepRadarOrg/DepRadar/issues/89), [#90](https://github.com/DepRadarOrg/DepRadar/issues/90) |
 | Popular-package reference dataset — npm and PyPI top-1000 curated lists (`data/popular-packages/`) and dataset loader (`src/typosquat/dataset.rs`) | [#1](https://github.com/DepRadarOrg/DepRadar/pull/1) |
 | Levenshtein edit-distance scorer and `nearest_match` for typosquat detection (`src/typosquat/distance.rs`) | [#2](https://github.com/DepRadarOrg/DepRadar/pull/2) |
 | Homoglyph (lookalike-character) signal — Unicode confusable normalization and `homoglyph_impersonation` (`src/typosquat/homoglyph.rs`) | [#7](https://github.com/DepRadarOrg/DepRadar/pull/7) |
 | Testnet read client — CLI wrapper around `get_bounty` / `get_claim` against the live contract (`client/`) | [#9](https://github.com/DepRadarOrg/DepRadar/pull/9) |
 | OSV API client — `query_osv(package, ecosystem, version)` against [osv.dev](https://osv.dev) (`src/cve/osv_client.rs`) | [#10](https://github.com/DepRadarOrg/DepRadar/pull/10) |
 | Combined typosquat scoring API — `score_package()` merges Levenshtein + homoglyph signals; `cargo run --bin scan` CLI (`src/typosquat/scanner.rs`) | [#11](https://github.com/DepRadarOrg/DepRadar/pull/11) |
+| Project config file — `depradar.toml` with `fail_on`, `format`, `exclude`, `ecosystems`; CLI flags override file values (`src/config.rs`) | [#85](https://github.com/DepRadarOrg/DepRadar/issues/85) |
+| Deployment script (`scripts/deploy.sh`) and [DEPLOYMENT.md](DEPLOYMENT.md) — build, deploy, `initialize --admin`, print contract ID | [#119](https://github.com/DepRadarOrg/DepRadar/issues/119) |
+
+- **RepoGuard** (`depradar repo-scan`) scans local repositories for indicators. See the [repository scan operations guide](docs/repo-scan/operations.md).
 
 ### Open
 
-- Crawler modules (per-registry: npm, PyPI, crates.io, …)
+- Additional registry crawlers (PyPI, crates.io, …) and scanner wiring
 - Full scanner pipeline wiring (crawler → scanner → `create_bounty`)
 - Behavioral analysis (install scripts, obfuscation, anomalous permission requests)
 - Dashboard features: filters, search, live event feed, wallet-connected actions
 - Drips payout integration
+- Additional RepoGuard detectors for Git history and pull requests. See the [roadmap](ROADMAP.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to pick up a module, and
 [open issues](https://github.com/DepRadarOrg/DepRadar/issues) for what's
@@ -174,3 +364,41 @@ Found a vulnerability in DepRadar itself? Please report it privately — see
 ## License
 
 DepRadar is released under the [MIT License](LICENSE).
+
+## Handsoff notes
+
+<!-- handsoff-issue-299 -->
+- #299: [repo-scan] Day 11: Commit signing report
+
+<!-- handsoff-issue-300 -->
+- #300: [repo-scan] Day 12: `--all-refs` and `--prs`
+
+<!-- handsoff-issue-301 -->
+- #301: [repo-scan] Day 13: Known-malicious packages in lockfiles
+
+<!-- handsoff-issue-302 -->
+- #302: [repo-scan] Day 14: `repo-scan --baseline`
+
+<!-- handsoff-issue-304 -->
+- #304: [repo-scan] Day 16: PR mode: scan only what a PR changes
+
+<!-- handsoff-issue-305 -->
+- #305: [repo-scan] Day 17: `--harden` suggestions
+
+<!-- handsoff-issue-307 -->
+- #307: [repo-scan] Day 19: `depradar org-scan <org>`
+
+<!-- handsoff-issue-309 -->
+- #309: [repo-scan] Day 21: Incident-response playbook and "write your first rule" tutorial
+
+<!-- handsoff-issue-316 -->
+- #316: [repo-scan] Day 28: Fast scanning for large monorepos
+
+<!-- handsoff-issue-609 -->
+- #609: [contract] Contract does not compile: undefined variables in `approve_claim`
+
+<!-- handsoff-issue-610 -->
+- #610: [contract] Contract test suite does not compile
+
+<!-- handsoff-issue-611 -->
+- #611: [contract] `approve_claim` aborts on the final approval

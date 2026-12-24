@@ -1,79 +1,94 @@
-# Contributing
+# Contributing to DepRadar
 
-Thanks for helping make DepRadar better. Start with an open issue labelled
-`good first issue` or `help wanted`, comment that you're picking it up, and
-open a PR that references it.
+Thanks for helping improve DepRadar! This guide covers the basics for getting a change merged.
 
-## Development Setup
+## Before you start
 
-Prerequisites: a stable Rust toolchain, the `wasm32v1-none` target (for the
-contract), and Node.js 22+ (for `client/`).
+- Read the [ROADMAP.md](ROADMAP.md) to see where the project is headed.
+- For larger changes, open or comment on an issue first so we can align on scope.
+- Keep pull requests focused: one issue per PR where possible.
+- Curious how contributions turn into payouts? See
+  [`docs/drips-wave-payouts.md`](docs/drips-wave-payouts.md) for how Drips Wave
+  points and payouts work.
 
-```bash
-rustup target add wasm32v1-none
+## Development setup
 
-# Off-chain toolkit + contract unit tests
-cargo test --workspace --locked
+- Install the Rust toolchain (stable) via [rustup](https://rustup.rs/).
+- Build and test locally:
 
-# Lints — CI runs both and fails on any warning
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
+  ```sh
+  cargo build
+  cargo test
+  ```
 
-# Build the contract to wasm
-cargo build -p deprader-router --target wasm32v1-none --release --locked
+- Run the CLI against a sample project to sanity-check behavior.
 
-# Try the typosquat scanner
-cargo run --bin scan -- expresss
+## Adding a new detection rule (no Rust required)
 
-# Testnet read client
-cd client && npm ci && npm run typecheck && npm start
+New campaigns are contributed as **data files plus fixtures** — you do not need to
+write or modify any Rust code to add a rule. The test harness picks up new rules
+automatically.
 
-# Web dashboard (http://localhost:5173)
-cd frontend && npm ci && npm run dev
-npm run lint && npm run typecheck && npm test && npm run build
+### 1. Add the rule data file
+
+Create a new file under `data/ioc/` named after the campaign, e.g.
+`data/ioc/my-campaign.json`. Follow the rule format documented in
+[`docs/rule-format.md`](docs/rule-format.md). At minimum a rule declares:
+
+- `id` — a stable, unique, kebab-case identifier (e.g. `my-campaign`).
+- `name` — a human-readable campaign name.
+- `description` — what the rule detects and why it matters.
+- `severity` — one of `low`, `medium`, `high`, `critical`.
+- `indicators` — the list of indicators (package names, versions, hashes, etc.)
+  that identify the campaign.
+
+### 2. Add fixtures
+
+Fixtures live next to the rule under `data/ioc/fixtures/<rule-id>/`. Copy the
+template at [`data/ioc/fixtures/TEMPLATE/`](data/ioc/fixtures/TEMPLATE/) and
+provide:
+
+- `positive/` — inputs that **must** trigger the rule.
+- `negative/` — inputs that **must not** trigger the rule.
+
+Each fixture is a small manifest/lockfile snippet. Keep them minimal and
+self-contained so they are easy to review.
+
+### 3. Validate locally
+
+The test harness validates every rule data file against its fixtures, so you can
+check your contribution without touching Rust internals:
+
+```sh
+cargo test --test rule_harness
 ```
 
-Frontend conventions (contract access only through `lib/contract.ts`,
-loading/error/empty states everywhere, CSS tokens only) are in
-[frontend/README.md](frontend/README.md).
+This asserts that:
 
-Some tests in `src/cve/` call the live [OSV API](https://osv.dev); they skip
-(rather than fail) when the network is unavailable.
+- every rule file parses and matches the documented schema,
+- every rule has a matching fixture directory,
+- all `positive/` fixtures trigger the rule, and
+- all `negative/` fixtures do not.
 
-## Pull Requests
+If the harness reports a missing fixture or a schema error, fix the data file or
+add the missing fixture — no code changes are needed.
 
-- One issue per PR where possible, with `Closes #N` in the description.
-- Keep CI green: fmt, clippy, tests, the wasm build, and the client
-  typecheck all run on every PR.
-- If you change `contracts/`, commit the regenerated files under
-  `contracts/deprader_router/test_snapshots/`.
-- Security-sensitive findings go through [SECURITY.md](SECURITY.md), not
-  public issues.
+## Pull request checklist
 
-## Closing Issues
+- [ ] The change is scoped to a single issue.
+- [ ] `cargo test` passes locally.
+- [ ] New rules include a data file under `data/ioc/` and fixtures under
+      `data/ioc/fixtures/<rule-id>/`.
+- [ ] Every command and link in the change was checked against the repo.
+- [ ] `PROGRESS.md` has an entry for the work.
+- [ ] The PR description includes `Closes #<issue-number>`.
 
-No issue is closed without an entry in [PROGRESS.md](PROGRESS.md)
-describing what was built, by whom, and which issue it closes. This is
-called out explicitly in the Definition of Done on the issue templates
-(`.github/ISSUE_TEMPLATE/`), but it applies to any issue, templated or not.
+## Commit and PR style
 
-## Testnet Identities
+- Use clear, imperative commit messages (e.g. `fix: validate rule fixtures`).
+- Describe the motivation and the approach in the PR description.
+- Reference the issue being closed with `Closes #<number>`.
 
-Don't share or commit Stellar secret keys, including testnet ones. Generate
-your own local identity instead:
+## Questions
 
-```bash
-stellar keys generate <name> --network testnet --fund
-```
-
-This creates a keypair under your local Stellar CLI config (see
-`.gitignore` — `.stellar/`, `.soroban/`, and `**/identity/*.toml` are all
-excluded from the repo) and funds it via friendbot. Use `<name>` wherever
-these docs or scripts expect a `--source` or `--admin` identity.
-
-The current `deprader_router` testnet deployment
-(`CCPRQANY467KKE4ROKCNW6TH3LY3EPVFRXIXJ5V4VCYHLJKWZPOZYQJQ`) uses a fresh
-admin identity, replacing the one exposed by the original v1 deployment.
-Testnet funds have no real value, but don't reuse identities across
-testnet and mainnet — the contract supports `propose_admin` /
-`accept_admin` precisely so the admin can be rotated without a redeploy.
+Open an issue or comment on the relevant roadmap item — we are happy to help.
