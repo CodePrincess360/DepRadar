@@ -19,6 +19,8 @@ const NAV_LINKS: { key: string; to?: string; href?: string; labelKey: string; cl
   { key: "new", to: "/new", labelKey: "nav.newBounty" },
   { key: "leaderboard", to: "/leaderboard", labelKey: "nav.leaderboard" },
   { key: "about", to: "/about", labelKey: "nav.about" },
+  { key: "check", to: "/check", labelKey: "nav.check", className: "btn btn-ghost hide-sm" },
+  { key: "scan", to: "/scan", labelKey: "nav.scan", className: "btn btn-ghost hide-sm" },
   { key: "github", href: "https://github.com/DepRadarOrg/DepRadar", labelKey: "nav.github", className: "btn btn-ghost" },
 ];
 

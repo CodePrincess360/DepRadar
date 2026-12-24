@@ -73,6 +73,12 @@ This asserts that:
 If the harness reports a missing fixture or a schema error, fix the data file or
 add the missing fixture — no code changes are needed.
 
+## Adding or updating a popular-package dataset
+
+Popular-package datasets are also contributed as data files. See
+[`data/popular-packages/README.md`](data/popular-packages/README.md) for how
+datasets are built, loaded, validated, and picked during scoring.
+
 ## Pull request checklist
 
 - [ ] The change is scoped to a single issue.

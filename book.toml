@@ -1,0 +1,19 @@
+[book]
+title = "DepRadar Documentation"
+authors = ["DepRadarOrg"]
+description = "Documentation for DepRadar — dependency risk analysis for your repositories."
+language = "en"
+src = "docs"
+multilingual = false
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/DepRadarOrg/DepRadar"
+edit-url-template = "https://github.com/DepRadarOrg/DepRadar/edit/main/docs/{path}"
+site-url = "/DepRadar/"
+no-section-label = false
