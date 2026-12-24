@@ -278,11 +278,17 @@ impl DepRaderRouter {
             .ok_or(Error::NoPendingAdmin)?;
         pending.require_auth();
 
+        let previous: Option<Address> = env.storage().instance().get(&DataKey::Admin);
         env.storage().instance().set(&DataKey::Admin, &pending);
         env.storage().instance().remove(&DataKey::PendingAdmin);
         bump_instance(&env);
 
-        env.events().publish((symbol_short!("admin_set"),), pending);
+        env.events().publish(
+            (symbol_short!("admin_set"),),
+            (previous, pending.clone()),
+        );
+        env.events()
+            .publish((symbol_short!("admin_rot"),), (previous, pending));
         Ok(())
     }
 
