@@ -2295,111 +2295,54 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   in `client/`.
 - **Closes:** #422
 
-### Security — Fix `npm audit` findings in `client/` and `frontend/` — #624
+### CI — Spell-check with `typos` — #431
 
-- **What:** Updates the vulnerable transitive dependencies in
-  `client/package-lock.json` and `frontend/package-lock.json` so
-  `npm audit --omit=dev --audit-level=high` passes in both packages. The
-  high-severity `follow-redirects` advisory (GHSA-mrwp-f3q8-3g9p) is cleared
-  in both lockfiles, and the moderate `i18next` and `semver` findings in
-  `frontend/` are resolved by bumping the affected packages (using
-  `overrides` only where a direct bump was not possible).
-- **Verified:** `npm audit --omit=dev --audit-level=high` reports no
-  vulnerabilities in `client/` and `frontend/`; existing tests still pass.
+- **What:** Adds a `typos` job to [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  that runs the `typos` spell-checker over the repository, plus a
+  [`_typos.toml`](_typos.toml) config that allows the intentional typosquat
+  examples used in docs, fixtures and tests (e.g. `expresss`, `lodasj`,
+  `requezts`). Any real typos the check finds are fixed in the same PR.
+- **Verified:** the `typos` job passes on the PR.
 - **By:** <github-username>
-- **Closes:** #624
+- **Closes:** #431
 - **Status:** In review.
 
-### CI — Remove the duplicate ecosystem sweep jobs — #625
+### CI — Check Markdown links with lychee — #432
 
-- **What:** Removes the ecosystem sweep jobs from
-  [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
-  [`.github/workflows/audit.yml`](.github/workflows/audit.yml), leaving a
-  single scheduled sweep in
-  [`.github/workflows/repo-sweep.yml`](.github/workflows/repo-sweep.yml). The
-  removed `ci.yml` job also ran `npm ci` in the repo root, which has no
-  `package.json` and always failed. The Playwright test now runs from
-  `frontend/`.
-- **Verified:** only `repo-sweep.yml` runs the sweep; a manual run of the
-  workflow succeeds (link in the PR).
+- **What:** Adds a link-check workflow under `.github/workflows/` that runs
+  `lychee` over `*.md` and `docs/` on a weekly schedule and on pull requests
+  that touch Markdown files. Broken links reported by the check are fixed in
+  the same PR.
+- **Verified:** the link-check job passes on the PR with no broken links.
 - **By:** <github-username>
-- **Closes:** #625
+- **Closes:** #432
 - **Status:** In review.
 
-### CI — Run CodeQL on the Rust code and workflows — #627
+### CI — Auto-label PRs by changed paths — #433
 
-- **What:** Adds `rust` and `actions` to the language matrix in
-  [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml), alongside
-  the existing `javascript-typescript` analysis, so the scanner, the contract
-  and the workflows are scanned.
-- **Verified:** CodeQL runs green for all three languages on the PR.
+- **What:** Adds [`.github/labeler.yml`](.github/labeler.yml) mapping changed
+  paths to the existing area labels (e.g. `typosquat`, `contract`,
+  `frontend`, `client`, `docs`), and a workflow under `.github/workflows/`
+  that runs `actions/labeler` on pull requests so maintainers no longer label
+  by hand.
+- **Verified:** a test PR touching each area receives the matching labels;
+  the workflow runs green on the PR.
 - **By:** <github-username>
-- **Closes:** #627
+- **Closes:** #433
 - **Status:** In review.
 
-### Data — Regenerate the invalid popular-package datasets — #628
+### Testing — Fuzz targets for the lockfile parsers — #435
 
-- **What:** Regenerates `data/popular-packages/go-top1000.json`,
-  `data/popular-packages/maven-top1000.json` and
-  `data/popular-packages/packagist-top1000.json`, which were truncated or
-  malformed part-way through, in the same format as `npm-top1000.json`.
-  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs) gains a test that
-  parses every dataset file and fails if any is malformed or contains
-  duplicates.
-- **Verified:** all datasets parse with no duplicates; the new test fails on
-  a malformed file; `cargo fmt`, `cargo clippy -- -D warnings` and
-  `cargo test --workspace` pass.
+- **What:** Adds `cargo-fuzz` targets under `fuzz/fuzz_targets/` for the
+  yarn, pnpm, poetry, Pipfile, Cargo and package-lock parsers, so untrusted
+  lockfile input is exercised beyond the existing typosquat target. Each
+  target feeds arbitrary bytes to its parser and asserts it returns without
+  panicking.
+- **Verified:** each target runs for 60s locally without crashing;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
 - **By:** <github-username>
-- **Closes:** #628
-- **Status:** In review.
-
-### Docs — Guide: adding a popular-package dataset — #448
-
-- **What:** Adds [`docs/datasets.md`](docs/datasets.md), a guide to how the
-  popular-package datasets in [`data/popular-packages/`](data/popular-packages/)
-  are built and loaded: the `scripts/update-datasets.py` targets and their
-  sources, the JSON file format, the dataset validation test in
-  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs), and how
-  `score_package` picks the dataset for an ecosystem. The dataset README
-  links to it, and `CONTRIBUTING.md` links to the guide.
-- **Verified:** every command and link in the new guide was checked against
-  the repo.
-- **Closes:** #448
-- **Status:** In review.
-
-### Docs — Glossary — #450
-
-- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
-  definitions and code links for the terms used across the docs, including
-  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
-  the review window and `confidence`. The README and
-  [`docs/FAQ.md`](docs/FAQ.md) link to it.
-- **Verified:** every command and link in the new glossary was checked
-  against the repo.
-- **Closes:** #450
-- **Status:** In review.
-
-### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
-
-- **What:** Moves the per-issue notes from the top of `docs/` into
-  `docs/design/` under descriptive file names, adds an index at
-  [`docs/design/README.md`](docs/design/README.md), and updates every link
-  that pointed at the old paths.
-- **Verified:** no broken links remain; every link in the change was checked
-  against the repo.
-- **Closes:** #451
-- **Status:** In review.
-
-### Docs — mdBook site published to GitHub Pages — #452
-
-- **What:** Adds an mdBook configuration over `docs/` and a workflow in
-  `.github/workflows/` that builds the book and publishes it to GitHub
-  Pages, so the docs are browsable with navigation. The README links to the
-  published site.
-- **Verified:** the site builds and the workflow runs green on the PR; every
-  command and link in the change was checked against the repo.
-- **Closes:** #452
-- **Status:** In review.
+- **Closes:** #435
 
 ### Contract — Approvals from removed reviewers no longer count — #615
 

@@ -94,6 +94,9 @@ pub fn scan_binaries(root: &Path) -> std::io::Result<Vec<NativeBinary>> {
                 format: Some(format),
             }),
             None => {
+                // `collect_files` only yields paths below `root`, so every
+                // entry has a final component; `unwrap_or_default` keeps the
+                // scan non-panicking if that invariant ever changes.
                 let name = path
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())

@@ -70,6 +70,8 @@ fn collect_into(
         if file_type.is_dir() {
             collect_into(root, &path, out)?;
         } else if file_type.is_file() {
+            // `path` is built from `root` via `read_dir`, so stripping the
+            // prefix always succeeds; fall back to the full path defensively.
             let rel = path
                 .strip_prefix(root)
                 .unwrap_or(&path)

@@ -30,6 +30,7 @@ This reference maps every error code from [`contracts/deprader_router/src/lib.rs
 | **22** | `Paused` | State-mutating methods | Contract operations are currently paused by the admin. |
 | **23** | `CreatorCannotClaim` | `submit_claim` | Bounty creator cannot submit a claim on their own bounty. |
 | **24** | `AmountTooSmall` | `create_bounty`, `fund_bounty` | Deposit amount is lower than the configured `min_amount` for the token. |
+| **25** | `ReviewerCannotClaim` | `release`, `split_release`, `approve_claim` | Caller is the claimant of a claim being paid out; reviewers cannot release funds to themselves. |
 
 ---
 
@@ -132,6 +133,10 @@ This reference maps every error code from [`contracts/deprader_router/src/lib.rs
 * **Condition:** The deposited amount is lower than the minimum amount set for that token via `set_min_amount`.
 * **Resolution:** Check `get_min_amount(token)` and provide an amount equal to or greater than the threshold.
 
+### 25: `ReviewerCannotClaim`
+* **Condition:** `release`, `split_release`, or `approve_claim` was called by an address that is the `claimant` of one of the claims being paid out.
+* **Resolution:** Reviewers must not approve or release their own claims. Have a different authorized reviewer (or the admin) process the claim.
+
 ---
 
 ## Constants Reference
@@ -141,6 +146,7 @@ Limits defined in [`contracts/deprader_router/src/lib.rs`](../contracts/deprader
 | Constant | Value | Description |
 | :--- | :--- | :--- |
 | `REVIEW_WINDOW_SECS` | `604,800` (7 days) | Admin review window after deadline before creator can reclaim with pending claims. |
+| `MAX_REVIEW_WINDOW_SECS` | `2,592,000` (30 days) | Maximum value accepted by `set_review_window`; larger values are rejected. |
 | `MAX_BOUNTY_DURATION_SECS` | `31,536,000` (365 days) | Maximum time a bounty can remain open. |
 | `MAX_CLAIMS_PER_BOUNTY` | `50` | Maximum number of claims allowed per bounty. |
 | `MAX_CLAIMS_PER_CLAIMANT` | `200` | Maximum lifetime claims indexed per claimant address. |
