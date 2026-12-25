@@ -26,3 +26,33 @@ name = "score_package"
 path = "fuzz_targets/score_package.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "parse_yarn_lock"
+path = "fuzz_targets/parse_yarn_lock.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "parse_pnpm_lock"
+path = "fuzz_targets/parse_pnpm_lock.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "parse_pypi_lock"
+path = "fuzz_targets/parse_pypi_lock.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "parse_cargo_lock"
+path = "fuzz_targets/parse_cargo_lock.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "parse_package_lock"
+path = "fuzz_targets/parse_package_lock.rs"
+test = false
+doc = false

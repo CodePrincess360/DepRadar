@@ -2295,108 +2295,54 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   in `client/`.
 - **Closes:** #422
 
-### Contract — `release_split` pause, approval and Drips checks — #613
+### CI — Spell-check with `typos` — #431
 
-- **What:** `release_split` in `contracts/deprader_router/src/lib.rs` now
-  applies the same rules as `release`: it rejects calls while the contract is
-  paused, enforces `approvals_required`, and pays the bounty's Drips share to
-  the configured destination before paying the claimant. A share of 0 bps is
-  rejected, so a claim can no longer be marked `Accepted` with nothing paid.
-  Payouts plus the Drips share always add up to the bounty amount.
-- **Tests:** four new tests in `contracts/deprader_router/src/test.rs`, one
-  each for the paused contract, the approval requirement, the Drips share
-  payout and the 0 bps rejection, plus an assertion that payouts plus the
-  Drips share equal the bounty amount.
-- **Verified:** `cargo fmt` and
-  `cargo clippy -p deprader-router -- -D warnings` pass.
-- **Closes:** #613
+- **What:** Adds a `typos` job to [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+  that runs the `typos` spell-checker over the repository, plus a
+  [`_typos.toml`](_typos.toml) config that allows the intentional typosquat
+  examples used in docs, fixtures and tests (e.g. `expresss`, `lodasj`,
+  `requezts`). Any real typos the check finds are fixed in the same PR.
+- **Verified:** the `typos` job passes on the PR.
+- **By:** <github-username>
+- **Closes:** #431
 - **Status:** In review.
 
-### Contract — Reject reviewer self-release — #614
+### CI — Check Markdown links with lychee — #432
 
-- **What:** `release`, `release_split` and `approve_claim` in
-  `contracts/deprader_router/src/lib.rs` now reject the call when the caller
-  owns a claim being paid, with a dedicated error code. The new error is
-  documented in [`docs/contract-errors.md`](docs/contract-errors.md).
-- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover all three
-  functions rejecting a reviewer who is also the claimant.
-- **Verified:** `cargo fmt` and
-  `cargo clippy -p deprader-router -- -D warnings` pass.
-- **Closes:** #614
+- **What:** Adds a link-check workflow under `.github/workflows/` that runs
+  `lychee` over `*.md` and `docs/` on a weekly schedule and on pull requests
+  that touch Markdown files. Broken links reported by the check are fixed in
+  the same PR.
+- **Verified:** the link-check job passes on the PR with no broken links.
+- **By:** <github-username>
+- **Closes:** #432
 - **Status:** In review.
 
-### Contract — Upper limit for `set_review_window` — #616
+### CI — Auto-label PRs by changed paths — #433
 
-- **What:** Adds a `MAX_REVIEW_WINDOW_SECS` constant to
-  `contracts/deprader_router/src/lib.rs` and rejects larger values in
-  `set_review_window`, so a huge window can no longer block a creator's
-  refund. The deadline + window arithmetic is checked so it cannot overflow.
-- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover the
-  maximum accepted value and one second above it being rejected.
-- **Verified:** `cargo fmt` and
-  `cargo clippy -p deprader-router -- -D warnings` pass.
-- **Closes:** #616
+- **What:** Adds [`.github/labeler.yml`](.github/labeler.yml) mapping changed
+  paths to the existing area labels (e.g. `typosquat`, `contract`,
+  `frontend`, `client`, `docs`), and a workflow under `.github/workflows/`
+  that runs `actions/labeler` on pull requests so maintainers no longer label
+  by hand.
+- **Verified:** a test PR touching each area receives the matching labels;
+  the workflow runs green on the PR.
+- **By:** <github-username>
+- **Closes:** #433
 - **Status:** In review.
 
-### Tooling — Fix package name and wasm target in `deploy.sh` — #620
+### Testing — Fuzz targets for the lockfile parsers — #435
 
-- **What:** `scripts/deploy.sh` now builds the `deprader-router` package
-  (previously `deprader_router`, which cargo could not find) and uses the
-  `wasm32v1-none` target, matching CI. `DEPLOYMENT.md` and
-  `docs/drips-integration.md` are updated to the same package name and
-  target.
-- **Verified:** the build command from the script succeeds; script, docs and
-  CI use the same target.
-- **Closes:** #620
-- **Status:** In review.
-
-### Docs — Guide: adding a popular-package dataset — #448
-
-- **What:** Adds [`docs/datasets.md`](docs/datasets.md), a guide to how the
-  popular-package datasets in [`data/popular-packages/`](data/popular-packages/)
-  are built and loaded: the `scripts/update-datasets.py` targets and their
-  sources, the JSON file format, the dataset validation test in
-  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs), and how
-  `score_package` picks the dataset for an ecosystem. The dataset README
-  links to it, and `CONTRIBUTING.md` links to the guide.
-- **Verified:** every command and link in the new guide was checked against
-  the repo.
-- **Closes:** #448
-- **Status:** In review.
-
-### Docs — Glossary — #450
-
-- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
-  definitions and code links for the terms used across the docs, including
-  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
-  the review window and `confidence`. The README and
-  [`docs/FAQ.md`](docs/FAQ.md) link to it.
-- **Verified:** every command and link in the new glossary was checked
-  against the repo.
-- **Closes:** #450
-- **Status:** In review.
-
-### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
-
-- **What:** Moves the per-issue notes from the top of `docs/` into
-  `docs/design/` under descriptive file names, adds an index at
-  [`docs/design/README.md`](docs/design/README.md), and updates every link
-  that pointed at the old paths.
-- **Verified:** no broken links remain; every link in the change was checked
-  against the repo.
-- **Closes:** #451
-- **Status:** In review.
-
-### Docs — mdBook site published to GitHub Pages — #452
-
-- **What:** Adds an mdBook configuration over `docs/` and a workflow in
-  `.github/workflows/` that builds the book and publishes it to GitHub
-  Pages, so the docs are browsable with navigation. The README links to the
-  published site.
-- **Verified:** the site builds and the workflow runs green on the PR; every
-  command and link in the change was checked against the repo.
-- **Closes:** #452
-- **Status:** In review.
+- **What:** Adds `cargo-fuzz` targets under `fuzz/fuzz_targets/` for the
+  yarn, pnpm, poetry, Pipfile, Cargo and package-lock parsers, so untrusted
+  lockfile input is exercised beyond the existing typosquat target. Each
+  target feeds arbitrary bytes to its parser and asserts it returns without
+  panicking.
+- **Verified:** each target runs for 60s locally without crashing;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #435
 
 ### Contract — Approvals from removed reviewers no longer count — #615
 
