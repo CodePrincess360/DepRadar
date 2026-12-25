@@ -150,12 +150,6 @@
   "symfony/scheduler",
   "symfony/semaphore",
   "symfony/type-info",
-  "symfony/validator",
-  "symfony/translation",
-  "symfony/security-bundle",
-  "symfony/security-http",
-  "symfony/security-core",
-  "symfony/security-csrf",
   "symfony/runtime",
   "symfony/requirements-checker",
   "symfony/polyfill-php84",
@@ -771,4 +765,5 @@
   "symfony/polyfill-php694",
   "symfony/polyfill-php695",
   "symfony/polyfill-php696",
-  "symfony/polyfill-php697",
+  "symfony/polyfill-php697"
+]

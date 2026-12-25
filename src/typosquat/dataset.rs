@@ -489,6 +489,70 @@ mod tests {
     }
 
     #[test]
+    fn every_bundled_dataset_parses_as_json_without_duplicates() {
+        // Read the directory itself so a dataset added to `data/popular-packages/`
+        // is covered even if nobody remembers to add it to `DATASETS`.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/popular-packages");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))
+            .map(|entry| entry.expect("directory entry").path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "no datasets found in {}", dir.display());
+
+        let mut report = Vec::new();
+        for path in &files {
+            let file = path.file_name().unwrap().to_string_lossy().into_owned();
+            let raw = std::fs::read_to_string(path)
+                .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+
+            // Strict parse: a truncated or malformed file fails here.
+            let value: serde_json::Value = match serde_json::from_str(&raw) {
+                Ok(value) => value,
+                Err(err) => {
+                    report.push(format!("{file}: invalid JSON: {err}"));
+                    continue;
+                }
+            };
+            let Some(array) = value.get("packages").and_then(|p| p.as_array()) else {
+                report.push(format!("{file}: missing `packages` array"));
+                continue;
+            };
+            if array.is_empty() {
+                report.push(format!("{file}: `packages` array is empty"));
+            }
+
+            let mut seen = HashSet::new();
+            for entry in array {
+                let Some(name) = entry.as_str() else {
+                    report.push(format!("{file}: non-string entry {entry}"));
+                    continue;
+                };
+                if !seen.insert(name.to_string()) {
+                    report.push(format!("{file}: duplicate entry {name:?}"));
+                }
+            }
+
+            // The lightweight loader must agree with the strict parser.
+            let loaded = parse_dataset(&raw);
+            if loaded.len() != array.len() {
+                report.push(format!(
+                    "{file}: loader found {} entries, serde_json found {}",
+                    loaded.len(),
+                    array.len()
+                ));
+            }
+        }
+
+        assert!(
+            report.is_empty(),
+            "malformed datasets in data/popular-packages/:\n  {}",
+            report.join("\n  ")
+        );
+    }
+
+    #[test]
     fn every_dataset_entry_is_unique_trimmed_lowercase_and_valid() {
         let mut report = Vec::new();
         for dataset in DATASETS {

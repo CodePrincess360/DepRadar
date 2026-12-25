@@ -41,7 +41,6 @@
   "github.com/gorilla/schema",
   "github.com/gorilla/csrf",
   "github.com/gorilla/pat",
-  "github.com/gorilla/sessions",
   "github.com/julienschmidt/httprouter",
   "github.com/go-chi/chi",
   "github.com/go-kit/kit",
