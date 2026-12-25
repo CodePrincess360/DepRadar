@@ -11,7 +11,9 @@ const Address = lazy(() => import("./pages/Address").then((m) => ({ default: m.A
 const About = lazy(() => import("./pages/About").then((m) => ({ default: m.About })));
 const BountyDetail = lazy(() => import("./pages/BountyDetail").then((m) => ({ default: m.BountyDetail })));
 const BountyList = lazy(() => import("./pages/BountyList").then((m) => ({ default: m.BountyList })));
+const Check = lazy(() => import("./pages/Check").then((m) => ({ default: m.Check })));
 const Leaderboard = lazy(() => import("./pages/Leaderboard").then((m) => ({ default: m.Leaderboard })));
+const Scan = lazy(() => import("./pages/Scan").then((m) => ({ default: m.Scan })));
 const NewBounty = lazy(() => import("./pages/NewBounty").then((m) => ({ default: m.NewBounty })));
 const NotFound = lazy(() => import("./pages/NotFound").then((m) => ({ default: m.NotFound })));
 const Report = lazy(() => import("./pages/Report").then((m) => ({ default: m.Report })));
@@ -31,6 +33,8 @@ export default function App() {
                 <Route index element={<BountyList />} />
                 <Route path="new" element={<NewBounty />} />
                 <Route path="bounty/:id" element={<BountyDetail />} />
+                <Route path="check" element={<Check />} />
+                <Route path="scan" element={<Scan />} />
                 <Route path="leaderboard" element={<Leaderboard />} />
                 <Route path="report" element={<Report />} />
                 <Route path="repo-scan" element={<RepoScanReport />} />

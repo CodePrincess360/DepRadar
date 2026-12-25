@@ -317,6 +317,8 @@ pub fn unpack_tarball_with_limits(
             });
         }
 
+        // `size.min(64 * 1024)` is at most 65_536, which always fits in `usize`
+        // on every supported target, so the conversion cannot fail.
         let capacity = usize::try_from(size.min(64 * 1024)).unwrap_or(0);
         let mut data = Vec::with_capacity(capacity);
         entry

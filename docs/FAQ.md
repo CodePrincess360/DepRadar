@@ -1,6 +1,6 @@
 # Frequently Asked Questions
 
-This FAQ answers common questions about DepRadar, its bounty program, and how to report findings. For full details, see the [README](../README.md), the contract source, and [SECURITY.md](../SECURITY.md).
+This FAQ answers common questions about DepRadar, its bounty program, and how to report findings. For full details, see the [README](../README.md), the contract source, and [SECURITY.md](../SECURITY.md). For definitions of terms used throughout the project, see the [glossary](glossary.md).
 
 ## General
 

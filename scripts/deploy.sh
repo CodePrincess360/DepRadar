@@ -26,8 +26,8 @@ SOURCE="${SOURCE:-depradar-deployer}"
 ADMIN_ADDRESS="${ADMIN_ADDRESS:-}"
 SKIP_OPTIMIZE="${SKIP_OPTIMIZE:-0}"
 
-PACKAGE="deprader_router"
-WASM_TARGET="wasm32-unknown-unknown"
+PACKAGE="deprader-router"
+WASM_TARGET="wasm32v1-none"
 WASM_PATH="target/${WASM_TARGET}/release/${PACKAGE}.wasm"
 OPTIMIZED_WASM_PATH="target/${WASM_TARGET}/release/${PACKAGE}.optimized.wasm"
 

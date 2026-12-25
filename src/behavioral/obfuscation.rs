@@ -151,8 +151,9 @@ pub fn score_javascript(source: &str) -> ObfuscationScore {
         );
     }
     if result.entropy_strings > 0 {
-        let weight =
-            WEIGHT_ENTROPY * u32::try_from(result.entropy_strings.min(2)).unwrap_or_default();
+        // `min(2)` bounds the value to 0..=2, so the conversion cannot fail.
+        let capped = u32::try_from(result.entropy_strings.min(2)).unwrap_or(2);
+        let weight = WEIGHT_ENTROPY * capped;
         result.add(
             weight,
             format!(
