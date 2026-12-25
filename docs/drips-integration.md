@@ -201,7 +201,7 @@ cargo test --workspace
 To build the contract wasm:
 
 ```sh
-cargo build --target wasm32-unknown-unknown --release
+cargo build -p deprader-router --target wasm32v1-none --release
 ```
 
 Contract test snapshots should be updated when contract behavior changes; run

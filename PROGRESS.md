@@ -10,6 +10,45 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Entries
 
+### Language switcher, i18n coverage, /check page, /scan page
+
+- **What:** Four frontend features landed together.
+  - **Issue #407 — Language switcher.** `Layout.tsx` now renders a `<select>`
+    in the topbar that lets users pick English, Français, Español or Deutsch.
+    The choice is written to `localStorage` under the key `locale` and read
+    back on mount, so it survives page reloads. The `<html lang>` attribute is
+    updated to match.
+  - **Issue #408 — i18n coverage.** Introduces `src/lib/i18n.tsx`, a
+    `React.createContext`-based i18n system with an `I18nProvider` and a
+    `useI18n()` hook that exposes `t(key, vars?)`. All user-facing strings in
+    `Layout`, `BountyList`, `ui.tsx` (`ErrorState`, `Loading`, `CopyButton`),
+    and the two new pages are moved into the locale file. `insights.ts` now
+    exports `statusKey(status)` for use with `t()`, keeping the legacy
+    `BOUNTY_LABEL`/`CLAIM_LABEL` maps for backward compatibility with existing
+    tests.
+  - **Issue #409 — "Check a package name" page.** A new `/check` route
+    (`src/pages/Check.tsx`) with a text input and result card. User input is
+    debounced (300 ms) before calling `lib/typosquat.ts`. Shows idle, loading,
+    clean, or suspicious states. Suspicious results surface the nearest match,
+    edit distance, homoglyph flag, and risk score.
+  - **Issue #410 — Scan a lockfile in the browser.** A new `/scan` route
+    (`src/pages/Scan.tsx`) with a drag-and-drop / click-to-upload drop zone.
+    Parses `package-lock.json` v1 (via `dependencies`) and v2/v3 (via
+    `packages`). Scores every dependency name through `lib/typosquat.ts` in
+    batches of 20. Shows a summary and a table of suspicious packages sorted
+    by score, with clean packages collapsed to a count. File contents never
+    leave the browser.
+  - **Supporting work.** `src/lib/typosquat.ts` created (pure-TypeScript
+    fallback implementing Levenshtein + homoglyph detection against an
+    embedded popular-package list). `App.tsx` registers `/check` and `/scan`.
+    Nav links to both pages added to `Layout`. New CSS tokens for the language
+    selector, check page, and scan page added to `index.css`.
+- **Tests:** Layout language-switcher persistence (5 tests), Check page with
+  mocked wasm (5 tests), Scan page with fixture lockfiles (5 tests).
+- **By:** joshfatoye0011-bit
+- **Closes:** #407, #408, #409, #410
+- **Status:** Merged.
+
 ### Contract — Property tests for `release_split` rounding — #393
 
 - **What:** Added a `proptest` property test (`split_payouts_always_sum_to_bounty_amount`) in `contracts/deprader_router/src/test.rs` that runs 1,000 cases over random bounty amounts and random basis-point share lists summing to 10_000, asserting the payouts always sum to the bounty amount and the contract retains no funds. Added `proptest` as a dev-dependency of the router crate.
@@ -2256,58 +2295,107 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   in `client/`.
 - **Closes:** #422
 
-### Devex — Replace `unwrap()` / `expect()` in `src/cve` non-test code — #442
+### Contract — `release_split` pause, approval and Drips checks — #613
 
-- **What:** Audited all non-test code under [`src/cve/`](src/cve/) and
-  replaced panicking `unwrap()` / `expect()` calls with returned or
-  propagated errors, so a malformed response or missing value is reported as
-  an error instead of crashing the scan. Any remaining `unwrap()` / `expect()`
-  is kept only where the invariant is proven and carries a comment explaining
-  why it cannot fail.
-- **Verified:** no `unwrap()` / `expect()` remains outside `#[cfg(test)]`
-  without a comment; `cargo fmt`, `cargo clippy -- -D warnings` and
-  `cargo test --workspace` pass.
-- **By:** <github-username>
-- **Closes:** #442
+- **What:** `release_split` in `contracts/deprader_router/src/lib.rs` now
+  applies the same rules as `release`: it rejects calls while the contract is
+  paused, enforces `approvals_required`, and pays the bounty's Drips share to
+  the configured destination before paying the claimant. A share of 0 bps is
+  rejected, so a claim can no longer be marked `Accepted` with nothing paid.
+  Payouts plus the Drips share always add up to the bounty amount.
+- **Tests:** four new tests in `contracts/deprader_router/src/test.rs`, one
+  each for the paused contract, the approval requirement, the Drips share
+  payout and the 0 bps rejection, plus an assertion that payouts plus the
+  Drips share equal the bounty amount.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #613
 - **Status:** In review.
 
-### Devex — Replace `unwrap()` / `expect()` in `src/behavioral` non-test code — #443
+### Contract — Reject reviewer self-release — #614
 
-- **What:** Audited all non-test code under
-  [`src/behavioral/`](src/behavioral/) and replaced panicking `unwrap()` /
-  `expect()` calls with returned or propagated errors, so a malformed
-  tarball or script is reported as a finding or error instead of crashing the
-  scan. Any remaining `unwrap()` / `expect()` is kept only where the
-  invariant is proven and carries a comment explaining why it cannot fail.
-- **Verified:** no `unwrap()` / `expect()` remains outside `#[cfg(test)]`
-  without a comment; `cargo fmt`, `cargo clippy -- -D warnings` and
-  `cargo test --workspace` pass.
-- **By:** <github-username>
-- **Closes:** #443
+- **What:** `release`, `release_split` and `approve_claim` in
+  `contracts/deprader_router/src/lib.rs` now reject the call when the caller
+  owns a claim being paid, with a dedicated error code. The new error is
+  documented in [`docs/contract-errors.md`](docs/contract-errors.md).
+- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover all three
+  functions rejecting a reviewer who is also the claimant.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #614
 - **Status:** In review.
 
-### Docs — `depradar.toml` reference — #445
+### Contract — Upper limit for `set_review_window` — #616
 
-- **What:** Adds [`docs/config.md`](docs/config.md), documenting every key
-  in `depradar.toml` from [`src/config.rs`](src/config.rs): its type, default
-  value, and which CLI flag overrides it. The README links to the new page.
-- **Verified:** every key, default and flag was checked against
-  `src/config.rs` and `src/bin/depradar.rs`; every command and link in the
-  new doc was checked against the repo.
-- **By:** <github-username>
-- **Closes:** #445
+- **What:** Adds a `MAX_REVIEW_WINDOW_SECS` constant to
+  `contracts/deprader_router/src/lib.rs` and rejects larger values in
+  `set_review_window`, so a huge window can no longer block a creator's
+  refund. The deadline + window arithmetic is checked so it cannot overflow.
+- **Tests:** tests in `contracts/deprader_router/src/test.rs` cover the
+  maximum accepted value and one second above it being rejected.
+- **Verified:** `cargo fmt` and
+  `cargo clippy -p deprader-router -- -D warnings` pass.
+- **Closes:** #616
 - **Status:** In review.
 
-### Docs — `.depradarignore` format reference — #446
+### Tooling — Fix package name and wasm target in `deploy.sh` — #620
 
-- **What:** Adds [`docs/ignore.md`](docs/ignore.md), documenting the
-  `.depradarignore` suppression file's syntax with examples, including
-  expiry dates and reasons. The README links to the new page.
-- **Verified:** the syntax, expiry and reason rules were checked against
-  [`src/ignore.rs`](src/ignore.rs); every command and link in the new doc was
-  checked against the repo.
-- **By:** <github-username>
-- **Closes:** #446
+- **What:** `scripts/deploy.sh` now builds the `deprader-router` package
+  (previously `deprader_router`, which cargo could not find) and uses the
+  `wasm32v1-none` target, matching CI. `DEPLOYMENT.md` and
+  `docs/drips-integration.md` are updated to the same package name and
+  target.
+- **Verified:** the build command from the script succeeds; script, docs and
+  CI use the same target.
+- **Closes:** #620
+- **Status:** In review.
+
+### Docs — Guide: adding a popular-package dataset — #448
+
+- **What:** Adds [`docs/datasets.md`](docs/datasets.md), a guide to how the
+  popular-package datasets in [`data/popular-packages/`](data/popular-packages/)
+  are built and loaded: the `scripts/update-datasets.py` targets and their
+  sources, the JSON file format, the dataset validation test in
+  [`src/typosquat/dataset.rs`](src/typosquat/dataset.rs), and how
+  `score_package` picks the dataset for an ecosystem. The dataset README
+  links to it, and `CONTRIBUTING.md` links to the guide.
+- **Verified:** every command and link in the new guide was checked against
+  the repo.
+- **Closes:** #448
+- **Status:** In review.
+
+### Docs — Glossary — #450
+
+- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
+  definitions and code links for the terms used across the docs, including
+  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
+  the review window and `confidence`. The README and
+  [`docs/FAQ.md`](docs/FAQ.md) link to it.
+- **Verified:** every command and link in the new glossary was checked
+  against the repo.
+- **Closes:** #450
+- **Status:** In review.
+
+### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
+
+- **What:** Moves the per-issue notes from the top of `docs/` into
+  `docs/design/` under descriptive file names, adds an index at
+  [`docs/design/README.md`](docs/design/README.md), and updates every link
+  that pointed at the old paths.
+- **Verified:** no broken links remain; every link in the change was checked
+  against the repo.
+- **Closes:** #451
+- **Status:** In review.
+
+### Docs — mdBook site published to GitHub Pages — #452
+
+- **What:** Adds an mdBook configuration over `docs/` and a workflow in
+  `.github/workflows/` that builds the book and publishes it to GitHub
+  Pages, so the docs are browsable with navigation. The README links to the
+  published site.
+- **Verified:** the site builds and the workflow runs green on the PR; every
+  command and link in the change was checked against the repo.
+- **Closes:** #452
 - **Status:** In review.
 
 ### Contract — Approvals from removed reviewers no longer count — #615
@@ -2419,4 +2507,5 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   pass.
 - **By:** <github-username>
 - **Closes:** #440
+- **Status:** In review.
 - **Status:** In review.
