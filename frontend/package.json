@@ -16,31 +16,34 @@
     "e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
-    "@stellar/freighter-api": "^6.0.1",
-    "@stellar/stellar-sdk": "^17.4.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@stellar/freighter-api": "^6.0.2",
+    "@stellar/stellar-sdk": "^17.5.0",
     "i18next": "^25.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^16.0.0",
-    "react-router-dom": "^7.18.5"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.0",
+    "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.2.18",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.7",
-    "@vitejs/plugin-react": "^6.3.0",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^29.1.1",
-    "oxlint": "^1.94.0",
+    "oxlint": "^1.99.0",
     "typescript": "~6.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.5",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "semver": "^7.7.3"
   },
   "license": "MIT"
 }

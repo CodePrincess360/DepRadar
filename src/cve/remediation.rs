@@ -106,9 +106,12 @@ pub fn remediation_for(vuln: &OsvVulnerability, package: &str, scanned: &str) ->
 /// The major version of `version`, or `None` if it cannot be parsed.
 fn major_of(pypi: bool, version: &str) -> Option<u64> {
     if pypi {
+        // `Pep440::parse` guarantees a non-empty `release` vector, so
+        // `first()` is always `Some`; `unwrap_or(0)` is a safe fallback.
         Pep440::parse(version).map(|p| p.release.first().copied().unwrap_or(0))
     } else {
         let v = version.trim_start_matches('v');
+        // `split` always yields at least one item, so `next()` is `Some`.
         let core = v.split(['-', '+']).next().unwrap_or(v);
         core.split('.').next().and_then(|p| p.parse().ok())
     }
@@ -150,6 +153,8 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
     }
     let ((na, pa), (nb, pb)) = (split(a), split(b));
     for i in 0..na.len().max(nb.len()) {
+        // Missing trailing segments count as 0; `unwrap_or(&0)` is a safe
+        // fallback rather than a panic.
         let ord = na.get(i).unwrap_or(&0).cmp(nb.get(i).unwrap_or(&0));
         if ord != Ordering::Equal {
             return ord;
@@ -241,6 +246,8 @@ impl Pep440 {
         }
 
         // Release segments: leading numeric dotted components.
+        // `find` returning `None` means the whole string is numeric, so
+        // `unwrap_or(rest.len())` is a safe fallback.
         let release_end = rest
             .find(|c: char| !(c.is_ascii_digit() || c == '.'))
             .unwrap_or(rest.len());
@@ -304,6 +311,9 @@ impl Pep440 {
             } else {
                 num_str.parse().ok()?
             };
+            // `num_str` was collected from the ASCII-digit prefix of
+            // `consumed.trim_start_matches('.')`, so its byte length is a
+            // valid char boundary within that string.
             let after = &consumed.trim_start_matches('.')[num_str.len()..];
             tail = after.to_string();
             match kind {
@@ -346,6 +356,7 @@ impl Pep440 {
     /// The release tuple with trailing zeros stripped, for comparison.
     fn trimmed_release(&self) -> &[u64] {
         let mut end = self.release.len();
+        // `end > 0` guarantees `end - 1` is in bounds.
         while end > 0 && self.release[end - 1] == 0 {
             end -= 1;
         }
@@ -364,6 +375,8 @@ impl Ord for Pep440 {
         // Release, comparing with implicit trailing zeros.
         let (ra, rb) = (self.trimmed_release(), other.trimmed_release());
         for i in 0..ra.len().max(rb.len()) {
+            // Missing trailing segments count as 0; `unwrap_or(&0)` is a
+            // safe fallback rather than a panic.
             let ord = ra.get(i).unwrap_or(&0).cmp(rb.get(i).unwrap_or(&0));
             if ord != Ordering::Equal {
                 return ord;
@@ -450,6 +463,8 @@ mod tests {
     use super::*;
 
     fn lodash_advisory() -> OsvVulnerability {
+        // Test-only fixture: the literal JSON is known-valid, so `expect`
+        // is acceptable here.
         serde_json::from_str(
             r#"{"id":"GHSA-29mw-wpgm-hmr9","aliases":["CVE-2020-28500"],"affected":[
                 {"package":{"name":"lodash","ecosystem":"npm"},
@@ -457,7 +472,7 @@ mod tests {
                 {"package":{"name":"other","ecosystem":"npm"},
                  "ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"9.9.9"}]}]}]}"#,
         )
-        .unwrap()
+        .expect("lodash advisory fixture is valid JSON")
     }
 
     #[test]
@@ -476,7 +491,7 @@ mod tests {
                                            {"introduced":"2.0.0"},{"fixed":"2.0.3"}]},
                 {"type":"GIT","events":[{"fixed":"deadbeef"}]}]}]}"#,
         )
-        .unwrap();
+        .expect("advisory fixture is valid JSON");
         assert_eq!(fixed_versions(&v, "p"), ["1.2.5", "2.0.3"]);
         assert_eq!(fix_for(&v, "p", "1.0.0").as_deref(), Some("1.2.5"));
         assert_eq!(fix_for(&v, "p", "1.9.0").as_deref(), Some("2.0.3"));
@@ -520,7 +535,7 @@ mod tests {
                 {"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.2.5"},
                                            {"introduced":"2.0.0"},{"fixed":"2.0.3"}]}]}]}"#,
         )
-        .unwrap();
+        .expect("advisory fixture is valid JSON");
         let r = remediation_for(&v, "p", "1.0.0");
         assert_eq!(r.primary.as_deref(), Some("1.2.5"));
         assert_eq!(r.alternative.as_deref(), Some("2.0.3"));
@@ -545,7 +560,7 @@ mod tests {
                 {"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.0"},
                                               {"introduced":"2.0"},{"fixed":"2.0.post1"}]}]}]}"#,
         )
-        .unwrap();
+        .expect("advisory fixture is valid JSON");
         assert_eq!(fixed_versions(&v, "pkg"), ["2.0", "2.0.post1"]);
         assert_eq!(fix_for(&v, "pkg", "2.0rc1").as_deref(), Some("2.0"));
         assert_eq!(fix_for(&v, "pkg", "2.0").as_deref(), Some("2.0.post1"));

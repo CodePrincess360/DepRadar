@@ -204,6 +204,7 @@ fn pipe_to_shell(line: &str) -> bool {
                 .unwrap_or_default()
                 .trim_matches(|c: char| matches!(c, ';' | '&' | '\\' | '\'' | '"' | '`'));
         }
+        // `rsplit` always yields at least one item, so `next()` is `Some`.
         let shell = first.rsplit('/').next().unwrap_or(first);
         matches!(shell, "sh" | "bash" | "zsh" | "dash" | "fish")
     }) {

@@ -2363,39 +2363,42 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Closes:** #448
 - **Status:** In review.
 
-### Docs — Glossary — #450
+### CI — Check Markdown links with lychee — #432
 
-- **What:** Adds [`docs/glossary.md`](docs/glossary.md) with short
-  definitions and code links for the terms used across the docs, including
-  typosquat, combosquat, homoglyph, bitsquatting, `proof_ref`, `issue_ref`,
-  the review window and `confidence`. The README and
-  [`docs/FAQ.md`](docs/FAQ.md) link to it.
-- **Verified:** every command and link in the new glossary was checked
-  against the repo.
-- **Closes:** #450
+- **What:** Adds a link-check workflow under `.github/workflows/` that runs
+  `lychee` over `*.md` and `docs/` on a weekly schedule and on pull requests
+  that touch Markdown files. Broken links reported by the check are fixed in
+  the same PR.
+- **Verified:** the link-check job passes on the PR with no broken links.
+- **By:** <github-username>
+- **Closes:** #432
 - **Status:** In review.
 
-### Docs — Move `docs/issue-*.md` into `docs/design/` — #451
+### CI — Auto-label PRs by changed paths — #433
 
-- **What:** Moves the per-issue notes from the top of `docs/` into
-  `docs/design/` under descriptive file names, adds an index at
-  [`docs/design/README.md`](docs/design/README.md), and updates every link
-  that pointed at the old paths.
-- **Verified:** no broken links remain; every link in the change was checked
-  against the repo.
-- **Closes:** #451
+- **What:** Adds [`.github/labeler.yml`](.github/labeler.yml) mapping changed
+  paths to the existing area labels (e.g. `typosquat`, `contract`,
+  `frontend`, `client`, `docs`), and a workflow under `.github/workflows/`
+  that runs `actions/labeler` on pull requests so maintainers no longer label
+  by hand.
+- **Verified:** a test PR touching each area receives the matching labels;
+  the workflow runs green on the PR.
+- **By:** <github-username>
+- **Closes:** #433
 - **Status:** In review.
 
-### Docs — mdBook site published to GitHub Pages — #452
+### Testing — Fuzz targets for the lockfile parsers — #435
 
-- **What:** Adds an mdBook configuration over `docs/` and a workflow in
-  `.github/workflows/` that builds the book and publishes it to GitHub
-  Pages, so the docs are browsable with navigation. The README links to the
-  published site.
-- **Verified:** the site builds and the workflow runs green on the PR; every
-  command and link in the change was checked against the repo.
-- **Closes:** #452
-- **Status:** In review.
+- **What:** Adds `cargo-fuzz` targets under `fuzz/fuzz_targets/` for the
+  yarn, pnpm, poetry, Pipfile, Cargo and package-lock parsers, so untrusted
+  lockfile input is exercised beyond the existing typosquat target. Each
+  target feeds arbitrary bytes to its parser and asserts it returns without
+  panicking.
+- **Verified:** each target runs for 60s locally without crashing;
+  `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test --workspace`
+  pass.
+- **By:** <github-username>
+- **Closes:** #435
 
 ### Contract — Approvals from removed reviewers no longer count — #615
 
@@ -2506,4 +2509,5 @@ is closed — see [CONTRIBUTING.md](CONTRIBUTING.md).
   pass.
 - **By:** <github-username>
 - **Closes:** #440
+- **Status:** In review.
 - **Status:** In review.
